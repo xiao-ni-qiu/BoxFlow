@@ -23,12 +23,30 @@ import {
   type SourceDownloadResult,
   type SourceLookupResult
 } from '@shared/sources'
-import { byCode, enrich, search } from './lcsc'
+import { byCode, search } from './lcsc'
 import { sourcesRepo, type StoredSource } from './repository'
 
 const DOWNLOAD_TIMEOUT_MS = 25000
 const MAX_DOWNLOAD_BYTES = 30 * 1024 * 1024
-const ALLOWED_HOSTS = new Set(['www.lcsc.com', 'lcsc.com', 'datasheet.lcsc.com', 'assets.lcsc.com'])
+const ALLOWED_HOSTS = new Set([
+  // 国内站：商品页、搜索页、附件（PDF）与图床
+  'item.szlcsc.com',
+  'so.szlcsc.com',
+  'atta.szlcsc.com',
+  'alimg.szlcsc.com',
+  // 国际站：1.3.x 及更早版本落库的缓存，升级后仍要能打开
+  'www.lcsc.com',
+  'lcsc.com',
+  'datasheet.lcsc.com',
+  'assets.lcsc.com'
+])
+
+/** 允许从界面跳到浏览器的页面形态：按域名 + 路径限定，避免变成任意链接跳板 */
+const OPENABLE_PATHS: Record<string, RegExp> = {
+  'so.szlcsc.com': /^\/global\.html$/,
+  'item.szlcsc.com': /^\/\d+\.html$/,
+  'www.lcsc.com': /^\/(search|product-detail)/
+}
 
 function isFresh(fetchedAt: string, days: number): boolean {
   const ts = Date.parse(fetchedAt)
@@ -174,16 +192,10 @@ export const sourcesService = {
       }
     }
 
-    const enriched = await enrich(best.productCode)
-    const merged: SourceCandidate = {
-      ...best,
-      imageUrl: enriched.imageUrl ?? best.imageUrl,
-      datasheetPdfUrl: enriched.datasheetPdfUrl ?? best.datasheetPdfUrl
-    }
     const saved = sourcesRepo.upsert({
       componentId,
       source: 'lcsc',
-      candidate: merged,
+      candidate: best,
       candidates,
       matchedBy: 'auto'
     })
@@ -204,20 +216,14 @@ export const sourcesService = {
       throw new AppError('SOURCE_NOT_FOUND', `立创商城没有编号为 ${productCode} 的商品`)
     }
 
-    const enriched = await enrich(candidate.productCode)
-    const merged: SourceCandidate = {
-      ...candidate,
-      imageUrl: enriched.imageUrl ?? candidate.imageUrl,
-      datasheetPdfUrl: enriched.datasheetPdfUrl ?? candidate.datasheetPdfUrl
-    }
     const saved = sourcesRepo.upsert({
       componentId,
       source: 'lcsc',
-      candidate: merged,
-      candidates: [merged],
+      candidate,
+      candidates: [candidate],
       matchedBy: 'manual'
     })
-    return { state: 'ok', source: toView(saved, settings.sourceCacheDays), candidates: [merged] }
+    return { state: 'ok', source: toView(saved, settings.sourceCacheDays), candidates: [candidate] }
   },
 
   clear(componentId: string): boolean {
@@ -225,17 +231,19 @@ export const sourcesService = {
     return true
   },
 
-  /** 打开检索页（未命中时的兜底入口），只放行立创商城的搜索地址 */
+  /** 打开检索页（未命中时的兜底入口），只放行立创商城的搜索与商品地址 */
   async openUrl(raw: string): Promise<boolean> {
     const url = assertAllowedUrl(raw)
-    if (!/^\/(search|product-detail)/.test(url.pathname)) {
+    const rule = OPENABLE_PATHS[url.hostname]
+    if (!rule || !rule.test(url.pathname)) {
       throw new AppError('VALIDATION_FAILED', '只允许打开立创商城的检索页')
     }
     await shell.openExternal(url.toString())
     return true
   },
 
-  async open(componentId: string, target: 'product' | 'datasheet'): Promise<boolean> {    const stored = sourcesRepo.get(componentId, 'lcsc')
+  async open(componentId: string, target: 'product' | 'datasheet'): Promise<boolean> {
+    const stored = sourcesRepo.get(componentId, 'lcsc')
     if (!stored) throw new AppError('SOURCE_NOT_FOUND', '还没有匹配到商城资料')
 
     const raw =

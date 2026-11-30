@@ -12,9 +12,9 @@ export const SOURCE_LABELS: Record<SourceId, string> = {
   lcsc: '立创商城'
 }
 
-/** 检索未命中时给用户的兜底入口 */
+/** 检索未命中时给用户的兜底入口（国内站立创商城） */
 export const SOURCE_SEARCH_URLS: Record<SourceId, string> = {
-  lcsc: 'https://www.lcsc.com/search?q='
+  lcsc: 'https://so.szlcsc.com/global.html?k='
 }
 
 /** 检索结果里的一个候选商品 */

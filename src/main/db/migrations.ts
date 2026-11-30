@@ -192,5 +192,13 @@ CREATE TABLE IF NOT EXISTS component_sources (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS ux_component_sources ON component_sources (component_id, source);
 `
+  },
+  {
+    version: 7,
+    name: 'drop-overseas-source-cache',
+    // 1.3.x 的商城资料取自 LCSC 国际站：美元价、海外仓库存、lcsc.com 链接。
+    // 换到国内站后这些缓存不能再用（价格口径会误导采购），直接清掉，
+    // 下次打开详情按国内站重新检索，用户手动指定的关联也会一并重来。
+    sql: `DELETE FROM component_sources;`
   }
 ]

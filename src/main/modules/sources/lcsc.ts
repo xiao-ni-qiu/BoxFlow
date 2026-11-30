@@ -1,60 +1,67 @@
 /**
- * 立创商城数据源。
+ * 立创商城（国内站）数据源。
  *
- * 走的是嘉立创下单页在用的元器件检索接口：无需鉴权，返回编号、型号、品牌、
- * 库存、价格阶梯、数据手册等字段。它不是官方文档承诺的开放接口，
- * 所以这里所有失败都必须可降级——查不到、超时、结构变了都只是「没匹配上」，
- * 不能把详情页拖垮。
+ * 走的是嘉立创 EDA 专业版在用的商城检索接口：无需鉴权，一次请求就能拿到
+ * 编号、型号、品牌、封装、国内现货、人民币阶梯价、商品图与数据手册 PDF。
+ * 它不是官方文档承诺的开放接口，所以这里所有失败都必须可降级——查不到、
+ * 超时、结构变了都只是「没匹配上」，不能把详情页拖垮。
  *
- * 图片与 PDF 直链不去用接口里那几个 OSS 签名地址（30 分钟过期），
- * 而是解析商品详情页拿到 assets.lcsc.com / datasheet.lcsc.com 的稳定地址。
+ * 为什么不走 LCSC 国际站（jlcpcb.com / lcsc.com）：
+ * 国际站是美元结算 + 海外仓，库存口径与国内现货能差几个数量级，价格也是美元，
+ * 拿来给国内采购参考会误导。这里统一用国内站的 C 编号、人民币价与国内库存。
+ *
+ * 国内站的搜索页（so.szlcsc.com）有 WAF 挑战，不做绕过；商品页与图床
+ * （item.szlcsc.com / alimg.szlcsc.com / atta.szlcsc.com）是直连的。
  */
 import type { SourceCandidate } from '@shared/sources'
 
-const SEARCH_URL =
-  'https://jlcpcb.com/api/overseas-pcb-order/v1/shoppingCart/smtGood/selectSmtComponentList'
-const PRODUCT_URL = (code: string): string =>
-  `https://www.lcsc.com/product-detail/${encodeURIComponent(code)}.html`
-const VIEWER_URL = (code: string): string =>
-  `https://www.lcsc.com/datasheet/${encodeURIComponent(code)}.pdf`
+const SEARCH_URL = 'https://pro.lceda.cn/api/eda/product/search'
+/** 商品页用数字 ID，C 编号直接拼会 404 */
+const ITEM_URL = (id: number | string): string => `https://item.szlcsc.com/${id}.html`
+/** 数据手册存的是站内相对路径，前缀固定在这个附件域名下 */
+const ATTACHMENT_ORIGIN = 'https://atta.szlcsc.com'
 
 const USER_AGENT =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
 
 const SEARCH_TIMEOUT_MS = 8000
-const DETAIL_TIMEOUT_MS = 8000
 const PAGE_LIMIT = 20
 
-interface RawComponent {
-  componentCode?: string
-  componentModelEn?: string
-  componentBrandEn?: string
-  componentSpecificationEn?: string
-  lcscGoodsUrl?: string
-  componentImageUrl?: string
-  dataManualUrl?: string
-  dataManualOfficialLink?: string
-  stockCount?: number
-  initialPrice?: number
-  minPurchaseNum?: number
+interface RawPriceTier {
+  startNumber?: number
+  endNumber?: number | null
+  price?: number
+}
+
+interface RawProduct {
+  id?: number
+  code?: string
+  model?: string
+  brandName?: string
+  standard?: string
+  catalogName?: string
+  stockNumber?: string | number
+  priceList?: RawPriceTier[]
+  image?: string
+  pdfFileUrl?: string
+  isShowPrice?: boolean
 }
 
 interface SearchResponse {
   code?: number
-  data?: { componentPageInfo?: { total?: number; list?: RawComponent[] } }
+  msg?: string | null
+  result?: { productList?: RawProduct[]; total?: number }
 }
 
-async function request(url: string, init: RequestInit, timeoutMs: number): Promise<Response> {
+async function request(url: string, timeoutMs: number): Promise<Response> {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), timeoutMs)
   try {
     return await fetch(url, {
-      ...init,
       signal: controller.signal,
       headers: {
         'user-agent': USER_AGENT,
-        accept: 'application/json, text/html;q=0.9, */*;q=0.8',
-        ...(init.headers ?? {})
+        accept: 'application/json, text/plain, */*'
       }
     })
   } finally {
@@ -65,6 +72,17 @@ async function request(url: string, init: RequestInit, timeoutMs: number): Promi
 /** 型号归一：忽略大小写、空格、连字符、下划线等分隔符 */
 export function normalizePart(value: string): string {
   return (value ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '')
+}
+
+/**
+ * 品牌归一：立创的品牌名是「ST(意法半导体)」这种「英文(中文)」格式，
+ * 取括号前的部分做主干，同时保留中文用于包含匹配。
+ */
+function brandCore(value: string): { core: string; full: string } {
+  const upper = (value ?? '').toUpperCase().replace(/（/g, '(')
+  const core = upper.split('(')[0].replace(/[^A-Z0-9\u4e00-\u9fa5]/g, '')
+  const full = upper.replace(/[^A-Z0-9\u4e00-\u9fa5]/g, '')
+  return { core, full }
 }
 
 /**
@@ -94,11 +112,11 @@ export function scoreCandidate(
     return 0
   }
 
-  const wantBrand = normalizePart(manufacturer ?? '')
-  const foundBrand = normalizePart(candidate.brand)
-  if (wantBrand && foundBrand) {
-    if (wantBrand === foundBrand) score += 10
-    else if (wantBrand.includes(foundBrand) || foundBrand.includes(wantBrand)) score += 5
+  const want = brandCore(manufacturer ?? '')
+  const got = brandCore(candidate.brand)
+  if (want.core && got.core) {
+    if (want.core === got.core) score += 10
+    else if (want.full.includes(got.core) || got.full.includes(want.core)) score += 5
     // 品牌明确不同通常是国产替代型号，压分避免顶掉原厂
     else score -= 15
   }
@@ -109,28 +127,63 @@ export function scoreCandidate(
   return Math.max(0, Math.min(100, score))
 }
 
-function toCandidate(raw: RawComponent, score: number): SourceCandidate | null {
-  const code = (raw.componentCode ?? '').trim()
+function firstPrice(raw: RawProduct): number | null {
+  const tiers = (raw.priceList ?? []).filter(
+    (tier): tier is RawPriceTier & { price: number } => typeof tier.price === 'number'
+  )
+  if (tiers.length === 0) return null
+  // 阶梯价按起订量升序，第一档就是单件价
+  const sorted = [...tiers].sort((a, b) => (a.startNumber ?? 0) - (b.startNumber ?? 0))
+  return sorted[0].price
+}
+
+function firstImage(raw: RawProduct): string | null {
+  // 一个商品可能有多张图，接口用 '<$>' 分隔
+  const first = (raw.image ?? '').split('<$>')[0].trim()
+  return /^https:\/\//.test(first) ? first : null
+}
+
+function datasheetUrl(raw: RawProduct): string | null {
+  const path = (raw.pdfFileUrl ?? '').trim()
+  if (!path) return null
+  if (/^https:\/\//.test(path)) return path
+  return `${ATTACHMENT_ORIGIN}${path.startsWith('/') ? '' : '/'}${path}`
+}
+
+function toCandidate(raw: RawProduct, score: number): SourceCandidate | null {
+  const code = (raw.code ?? '').trim().toUpperCase()
   if (!code) return null
-  const model = (raw.componentModelEn ?? '').trim()
-  const stock = typeof raw.stockCount === 'number' ? raw.stockCount : null
-  const price = typeof raw.initialPrice === 'number' ? raw.initialPrice : null
+
+  const stock = Number(raw.stockNumber)
+  const pdf = datasheetUrl(raw)
+  const id = typeof raw.id === 'number' ? raw.id : null
+
   return {
     productCode: code,
-    model,
-    brand: (raw.componentBrandEn ?? '').trim(),
-    spec: (raw.componentSpecificationEn ?? '').trim() || null,
-    productUrl: (raw.lcscGoodsUrl ?? '').trim() || PRODUCT_URL(code),
-    // 接口里的图是签名地址，很快过期，这里只在上面的稳定地址补不上时兜底用
-    imageUrl: null,
-    datasheetUrl: (raw.dataManualUrl ?? raw.dataManualOfficialLink ?? '').trim() || VIEWER_URL(code),
-    datasheetPdfUrl: null,
-    stock,
-    price,
-    moq: typeof raw.minPurchaseNum === 'number' ? raw.minPurchaseNum : null,
+    model: (raw.model ?? '').trim(),
+    brand: (raw.brandName ?? '').trim(),
+    spec: (raw.standard ?? '').trim() || null,
+    productUrl: id ? ITEM_URL(id) : `https://so.szlcsc.com/global.html?k=${encodeURIComponent(code)}`,
+    imageUrl: firstImage(raw),
+    datasheetUrl: pdf,
+    datasheetPdfUrl: pdf,
+    stock: Number.isFinite(stock) ? stock : null,
+    price: firstPrice(raw),
+    moq: raw.priceList?.[0]?.startNumber ?? null,
     currency: 'CNY',
     score
   }
+}
+
+async function fetchList(keyword: string, pageSize: number): Promise<RawProduct[]> {
+  const url = `${SEARCH_URL}?keyword=${encodeURIComponent(keyword)}&page=1&pageSize=${pageSize}`
+  const response = await request(url, SEARCH_TIMEOUT_MS)
+  if (!response.ok) throw new Error(`立创商城检索失败（HTTP ${response.status}）`)
+
+  const payload = (await response.json()) as SearchResponse
+  const list = payload?.result?.productList
+  if (!Array.isArray(list)) return []
+  return list
 }
 
 /** 按型号（必要时带厂商、封装参与打分）检索，按匹配度降序返回 */
@@ -141,28 +194,15 @@ export async function search(
   const keyword = partNumber.trim()
   if (!keyword) return []
 
-  const response = await request(
-    SEARCH_URL,
-    {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ keyword, currentPage: 1, pageSize: PAGE_LIMIT })
-    },
-    SEARCH_TIMEOUT_MS
-  )
-  if (!response.ok) throw new Error(`立创商城检索失败（HTTP ${response.status}）`)
-
-  const payload = (await response.json()) as SearchResponse
-  const list = payload?.data?.componentPageInfo?.list
-  if (!Array.isArray(list)) return []
+  const list = await fetchList(keyword, PAGE_LIMIT)
 
   const seen = new Set<string>()
   const out: SourceCandidate[] = []
   for (const raw of list) {
     const score = scoreCandidate(partNumber, context.manufacturer, context.package, {
-      model: raw.componentModelEn ?? '',
-      brand: raw.componentBrandEn ?? '',
-      spec: raw.componentSpecificationEn ?? null
+      model: raw.model ?? '',
+      brand: raw.brandName ?? '',
+      spec: raw.standard ?? null
     })
     if (score <= 0) continue
     const candidate = toCandidate(raw, score)
@@ -171,7 +211,12 @@ export async function search(
     out.push(candidate)
   }
 
-  return out.sort((a, b) => b.score - a.score)
+  // 分数相同时，型号与物料完全一致的那个排前面：
+  // 带尾缀的衍生型号（STM32F103C8T6TR）拿到同样的加分后不能顶掉本体
+  const wanted = normalizePart(partNumber)
+  const exact = (candidate: SourceCandidate): number =>
+    normalizePart(candidate.model) === wanted ? 1 : 0
+  return out.sort((a, b) => b.score - a.score || exact(b) - exact(a))
 }
 
 /** 按编号直接取一个商品（用户手动指定时用，不再走检索） */
@@ -182,70 +227,17 @@ export async function byCode(
   const cleaned = code.trim().toUpperCase()
   if (!/^C\d{3,}$/.test(cleaned)) return null
 
-  const response = await request(
-    SEARCH_URL,
-    {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ keyword: cleaned, currentPage: 1, pageSize: 5 })
-    },
-    SEARCH_TIMEOUT_MS
-  )
-  if (!response.ok) throw new Error(`立创商城检索失败（HTTP ${response.status}）`)
-
-  const payload = (await response.json()) as SearchResponse
-  const hit = (payload?.data?.componentPageInfo?.list ?? []).find(
-    (item) => (item.componentCode ?? '').toUpperCase() === cleaned
-  )
+  const list = await fetchList(cleaned, 5)
+  const hit = list.find((item) => (item.code ?? '').trim().toUpperCase() === cleaned)
   if (!hit) return null
 
   const score = scoreCandidate(context.partNumber, context.manufacturer, context.package, {
-    model: hit.componentModelEn ?? '',
-    brand: hit.componentBrandEn ?? '',
-    spec: hit.componentSpecificationEn ?? null
+    model: hit.model ?? '',
+    brand: hit.brandName ?? '',
+    spec: hit.standard ?? null
   })
   const candidate = toCandidate(hit, score)
   if (!candidate) return null
   candidate.score = score
   return candidate
 }
-
-/**
- * 从商品详情页取稳定外链：
- * - 商品图：assets.lcsc.com/images/lcsc/900x900/…_front.jpg
- * - 数据手册：datasheet.lcsc.com/datasheet/pdf/<hash>.pdf（真 PDF，非查看页）
- *
- * 取不到就返回 null，调用方保留查看页链接兜底。
- */
-export async function enrich(
-  code: string
-): Promise<{ imageUrl: string | null; datasheetPdfUrl: string | null }> {
-  const empty = { imageUrl: null, datasheetPdfUrl: null }
-  try {
-    const response = await request(
-      PRODUCT_URL(code),
-      { method: 'GET', headers: { accept: 'text/html' } },
-      DETAIL_TIMEOUT_MS
-    )
-    if (!response.ok) return empty
-    const html = await response.text()
-
-    const images = [...html.matchAll(/<meta[^>]+property="og:image"[^>]+content="([^"]+)"/g)].map(
-      (match) => match[1]
-    )
-    const imageUrl =
-      images.find((url) => /assets\.lcsc\.com\/images\//.test(url)) ?? images[0] ?? null
-
-    const pdf = html.match(/https:\/\/datasheet\.lcsc\.com\/datasheet\/pdf\/[a-f0-9]{32}\.pdf/)
-
-    return {
-      imageUrl: imageUrl && /^https:\/\//.test(imageUrl) ? imageUrl : null,
-      datasheetPdfUrl: pdf ? pdf[0] : null
-    }
-  } catch {
-    return empty
-  }
-}
-
-export const LCSC_PRODUCT_URL = PRODUCT_URL
-export const LCSC_VIEWER_URL = VIEWER_URL
