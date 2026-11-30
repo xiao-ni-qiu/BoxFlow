@@ -25,6 +25,15 @@ export function assertSettingsPatch(payload: Record<string, unknown>): Partial<A
     if (!value) throw new AppError('VALIDATION_FAILED', '字体不能为空')
     patch.fontFamily = value
   }
+  if ('sourceEnabled' in payload) patch.sourceEnabled = Boolean(payload.sourceEnabled)
+  if ('sourceAutoLookup' in payload) patch.sourceAutoLookup = Boolean(payload.sourceAutoLookup)
+  if ('sourceCacheDays' in payload) {
+    const days = Number(payload.sourceCacheDays)
+    if (!Number.isInteger(days) || days < 1 || days > 90) {
+      throw new AppError('VALIDATION_FAILED', '缓存天数必须在 1 - 90 之间')
+    }
+    patch.sourceCacheDays = days
+  }
 
   return patch
 }

@@ -14,6 +14,11 @@ import type {
   ParsedReport
 } from '@shared/ai'
 import type {
+  ComponentSourceView,
+  SourceDownloadResult,
+  SourceLookupResult
+} from '@shared/sources'
+import type {
   DuplicateStrategy,
   ImportPreview,
   ImportResult,
@@ -198,6 +203,20 @@ export const api = {
     remove: (id: string) => call<{ id: string }>(IPC.locationsDelete, { id })
   },
   stats: () => call<OverviewPayload>(IPC.stats),
+  sources: {
+    get: (componentId: string) =>
+      call<ComponentSourceView | null>(IPC.sourcesGet, { componentId }),
+    lookup: (componentId: string, force = false) =>
+      call<SourceLookupResult>(IPC.sourcesLookup, { componentId, force }),
+    choose: (componentId: string, productCode: string) =>
+      call<SourceLookupResult>(IPC.sourcesChoose, { componentId, productCode }),
+    clear: (componentId: string) => call<boolean>(IPC.sourcesClear, { componentId }),
+    download: (componentId: string) =>
+      call<SourceDownloadResult>(IPC.sourcesDownload, { componentId }),
+    open: (componentId: string, target: 'product' | 'datasheet') =>
+      call<boolean>(IPC.sourcesOpen, { componentId, target }),
+    openUrl: (url: string) => call<boolean>(IPC.sourcesOpenUrl, { url })
+  },
   settings: {
     get: () => call<AppSettings>(IPC.settingsGet),
     update: (patch: Partial<AppSettings>) => call<AppSettings>(IPC.settingsUpdate, patch),

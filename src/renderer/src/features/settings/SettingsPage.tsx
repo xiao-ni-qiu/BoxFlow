@@ -6,6 +6,7 @@ import { Button, Field, Input, Modal, Select, Switch, useToast } from '@renderer
 import { PageHeader } from '@renderer/features/overview/OverviewPage'
 import { AiPanel } from './AiPanel'
 import { McpPanel } from './McpPanel'
+import { SourcesPanel } from './SourcesPanel'
 import { WebdavPanel } from './WebdavPanel'
 
 function Card({
@@ -143,6 +144,13 @@ export function SettingsPage() {
           description="选一家模型服务商，填好 Key 就能在「AI 助手」页用对话管理库存"
         >
           <AiPanel />
+        </Card>
+
+        <Card
+          title="商城资料"
+          description="物料详情页自动匹配立创商城的商品图与数据手册"
+        >
+          <SourcesPanel />
         </Card>
 
         <Card

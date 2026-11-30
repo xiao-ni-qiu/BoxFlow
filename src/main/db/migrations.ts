@@ -161,5 +161,36 @@ CREATE INDEX IF NOT EXISTS ix_ai_msg_conv ON ai_messages (conversation_id, creat
 DROP INDEX IF EXISTS ux_components_part;
 CREATE UNIQUE INDEX IF NOT EXISTS ux_components_part ON components (part_number, manufacturer, ifnull(package, ''));
 `
+  },
+  {
+    version: 6,
+    name: 'component-sources',
+    // 商城资料缓存：一条物料在一个数据源下最多一条记录。
+    // 只存外链与检索快照，图片 / PDF 二进制不进库（需要离线留档时下载成附件）。
+    sql: `
+CREATE TABLE IF NOT EXISTS component_sources (
+  id TEXT PRIMARY KEY,
+  component_id TEXT NOT NULL REFERENCES components (id) ON DELETE CASCADE,
+  source TEXT NOT NULL DEFAULT 'lcsc',
+  product_code TEXT NOT NULL,
+  model TEXT,
+  brand TEXT,
+  spec TEXT,
+  product_url TEXT NOT NULL,
+  image_url TEXT,
+  datasheet_url TEXT,
+  datasheet_pdf_url TEXT,
+  stock INTEGER,
+  price REAL,
+  moq INTEGER,
+  currency TEXT NOT NULL DEFAULT 'CNY',
+  match_score INTEGER NOT NULL DEFAULT 0,
+  matched_by TEXT NOT NULL DEFAULT 'auto',
+  candidates TEXT,
+  fetched_at TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_component_sources ON component_sources (component_id, source);
+`
   }
 ]

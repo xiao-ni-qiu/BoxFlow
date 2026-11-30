@@ -143,4 +143,10 @@ export interface AppSettings {
   closeToTray: boolean
   /** 界面字体，默认 'misans'（小米 MiSans） */
   fontFamily: string
+  /** 是否启用「商城资料」（立创商城检索） */
+  sourceEnabled: boolean
+  /** 打开物料详情时是否自动检索；关掉后只在点按钮时联网 */
+  sourceAutoLookup: boolean
+  /** 检索结果缓存天数，到期后下次打开详情会重新拉取 */
+  sourceCacheDays: number
 }

@@ -7,6 +7,7 @@ import { api } from '@renderer/lib/api'
 import { dash, formatDateTime, formatNumber, formatPrice, isLowStock } from '@renderer/lib/format'
 import { Button, Drawer, IconButton } from '@renderer/components/ui'
 import { ComponentImage, ImageLightbox } from './ComponentImage'
+import { ComponentSources } from './ComponentSources'
 
 function Row({ label, value, mono }: { label: string; value: string; mono?: boolean }) {
   return (
@@ -36,6 +37,7 @@ export function ComponentDrawer({
     queryFn: () => api.components.movements(component!.id, 20),
     enabled: Boolean(component)
   })
+  const { data: settings } = useQuery({ queryKey: ['settings'], queryFn: () => api.settings.get() })
 
   if (!component) return null
 
@@ -129,6 +131,12 @@ export function ComponentDrawer({
           <Row label="描述" value={dash(component.description)} />
           <Row label="备注" value={dash(component.note)} />
         </div>
+
+        <ComponentSources
+          component={component}
+          enabled={settings?.sourceEnabled !== false}
+          autoLookup={settings?.sourceAutoLookup !== false}
+        />
 
         <p className="mb-1 mt-6 text-[12px] font-medium text-t2">最近流水</p>
         <div>

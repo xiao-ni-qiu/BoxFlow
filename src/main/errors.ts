@@ -19,6 +19,8 @@ export type ErrorCode =
   | 'AI_BUSY'
   | 'AI_NO_MODEL_LIST'
   | 'AI_FAILED'
+  | 'SOURCE_NOT_FOUND'
+  | 'SOURCE_FETCH_FAILED'
   | 'DB_ERROR'
   | 'INTERNAL_ERROR'
 

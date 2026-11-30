@@ -24,7 +24,10 @@ function defaults(): AppSettings {
     minimizeToTray: true,
     closeToTray: true,
     launchAtLogin: false,
-    fontFamily: 'misans'
+    fontFamily: 'misans',
+    sourceEnabled: true,
+    sourceAutoLookup: true,
+    sourceCacheDays: 7
   }
 }
 

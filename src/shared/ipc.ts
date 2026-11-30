@@ -45,6 +45,14 @@ export const IPC = {
   aiPickReport: 'ai:pickReport',
   aiOpenKeyUrl: 'ai:openKeyUrl',
 
+  sourcesGet: 'sources:get',
+  sourcesLookup: 'sources:lookup',
+  sourcesChoose: 'sources:choose',
+  sourcesClear: 'sources:clear',
+  sourcesDownload: 'sources:download',
+  sourcesOpen: 'sources:open',
+  sourcesOpenUrl: 'sources:openUrl',
+
   transferExport: 'transfer:export',
   transferTemplate: 'transfer:template',
   transferPickFile: 'transfer:pickFile',

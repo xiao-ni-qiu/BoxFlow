@@ -14,6 +14,7 @@ import { loadSettings, saveSettings } from '../settings'
 import { assertSettingsPatch, assertWebdavPatch } from './validate'
 import { mcpStatus, restartMcp } from '../mcp'
 import * as ai from '../modules/ai/service'
+import { sourcesService } from '../modules/sources/service'
 import * as webdav from '../modules/backup/service'
 import { randomBytes } from 'node:crypto'
 import {
@@ -150,8 +151,32 @@ export function registerIpcHandlers(getWindow: () => BrowserWindow | null): void
     return true
   })
 
-  handle(IPC.settingsGet, () => loadSettings())
+  handle(IPC.sourcesGet, (p) => sourcesService.get(String(asObject(p).componentId)))
+  handle(IPC.sourcesLookup, (p) => {
+    const { componentId, force } = asObject(p) as { componentId: string; force?: boolean }
+    return sourcesService.lookup(String(componentId), { force: Boolean(force) })
+  })
+  handle(IPC.sourcesChoose, (p) => {
+    const { componentId, productCode } = asObject(p) as {
+      componentId: string
+      productCode: string
+    }
+    return sourcesService.choose(String(componentId), String(productCode))
+  })
+  handle(IPC.sourcesClear, (p) => sourcesService.clear(String(asObject(p).componentId)))
+  handle(IPC.sourcesDownload, (p) =>
+    sourcesService.downloadDatasheet(String(asObject(p).componentId))
+  )
+  handle(IPC.sourcesOpen, (p) => {
+    const { componentId, target } = asObject(p) as {
+      componentId: string
+      target?: 'product' | 'datasheet'
+    }
+    return sourcesService.open(String(componentId), target === 'product' ? 'product' : 'datasheet')
+  })
+  handle(IPC.sourcesOpenUrl, (p) => sourcesService.openUrl(String(asObject(p).url ?? '')))
 
+  handle(IPC.settingsGet, () => loadSettings())
   handle(IPC.settingsUpdate, async (p) => {
     const patch = assertSettingsPatch(asObject(p))
     const current = loadSettings()
