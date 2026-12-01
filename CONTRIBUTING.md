@@ -25,7 +25,11 @@ npm run dev
 
 `npm install` 之后会自动执行 `scripts/setup-native.mjs`，为 Electron 的 ABI 准备 `better-sqlite3` 预编译二进制。如果报错，执行 `npx @electron/rebuild -f -w better-sqlite3`。
 
-数据写在 `%APPDATA%\BoxFlow`，与正式安装版隔离，随便折腾。
+数据写在 `%APPDATA%\boxflow`（设置、AI Key、MCP 令牌与数据目录）。开发模式默认与已安装版本共用这个目录，调试时建议加 `--user-data-dir` 指定独立目录，避免把自己真实的库存改坏：
+
+```bash
+npx electron . --user-data-dir=D:/tmp/boxflow-dev
+```
 
 ## 代码结构约定
 
@@ -34,7 +38,7 @@ npm run dev
 | 目录 | 职责 | 不该做的事 |
 | --- | --- | --- |
 | `src/main/ipc/` | IPC 路由、参数校验、响应格式化 | 写业务规则、拼 SQL |
-| `src/main/mcp/` | MCP 工具定义与校验 | 直接访问数据库 |
+| `src/main/mcp/` | MCP 工具定义与校验（与 IPC 共用 service） | 直接访问数据库 |
 | `src/main/modules/*/service.ts` | 业务规则、跨表编排、事务 | 依赖 IPC / HTTP 类型 |
 | `src/main/modules/*/repository.ts` | 全部 SQL 与行映射 | 做业务判断 |
 | `src/renderer/` | 界面与交互 | 直接访问数据库或文件系统 |
@@ -43,8 +47,10 @@ npm run dev
 几条硬性要求：
 
 - 新增字段要同时改 `shared/types.ts`、`shared/schemas.ts`（校验）、`repository.ts`（读写）、迁移脚本，缺一个就会在某个入口丢数据；
-- 数据库结构变更一律新增迁移，不改历史迁移文件；
+- 数据库结构变更一律新增迁移（`src/main/db/migrations.ts`，`PRAGMA user_version` 驱动），不改历史迁移文件；
 - 渲染进程只通过 preload 暴露的白名单 API 访问主进程；
+- 新增快捷键：在 `shared/shortcuts.ts` 的 `SHORTCUT_DEFS` 里加动作与默认键位，再在对应页面订阅事件总线；设置页会自动出现该项，无需另写 UI；
+- 新增 MCP 工具：在 `main/mcp/tools.ts` 里加定义与 handler，同时更新设置页的「可用能力」清单（`McpPanel.tsx`）与 `README.md` 的工具表，并在 `scripts/test-mcp.mjs` 补一项自测；
 - 类型不留 `any`，`npm run typecheck` 必须零错误。
 
 ## 提交规范
@@ -112,7 +118,15 @@ README 里的截图来自应用内置的截图模式：
 npm run shot -- --shot-delay=2500
 ```
 
-图片会写到 `docs/shots/`（已在 `.gitignore` 中）。挑合适的图手动复制到 `docs/images/` 并覆盖同名文件，再提交。
+开发模式下图片写到 `docs/shots/`（已在 `.gitignore` 中）；打包版写到系统临时目录 `boxflow-shots\`（asar 只读，不能落在程序目录）。挑合适的图手动复制到 `docs/images/` 并覆盖同名文件，再提交。
+
+需要截取非默认页面时用 `--click=` 传一段 JS，多步用 `|` 分隔（参数里**不要带空格**，否则会被命令行拆开）：
+
+```bash
+npm run shot -- "--click=[...document.querySelectorAll('button')].find(b=>b.textContent.includes('BOM')).click()"
+```
+
+`--eval-file=路径` 可以在截图前执行任意脚本并打印返回值，适合先注入状态再截图（返回值会以 `EVAL:` 前缀输出）。
 
 ## 行为准则
 

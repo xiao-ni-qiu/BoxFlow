@@ -77,7 +77,7 @@ function systemPrompt(): string {
     '你是 BoxFlow 的内置库存助手，运行在用户本机的桌面库存软件里。你可以查询和修改本机库存，也能回答一般性的技术问题与常识问题。',
     '',
     '## 数据模型',
-    `- 物料分五大类：${kinds}，共用一张表，用 kind 区分。`,
+    `- 物料按大类组织：${kinds}，共用一张表，用 kind 区分（工具用 tool、余料用 surplus）。`,
     '- 关键字段：型号 partNumber、厂商 manufacturer、分类 category、封装/尺寸 package、库存 quantity、单位 unit、安全库存 safetyStock、存放位置编码 locationCode（形如 A-01-03）、供应商 supplierName、单价 unitPrice。',
     '- 每次出入库都会留一条流水，来源记为 ai:assistant，用户能在「出入库流水」里看到。',
     '',
