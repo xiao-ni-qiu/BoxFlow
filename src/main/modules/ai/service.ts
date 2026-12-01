@@ -360,7 +360,7 @@ async function runTurn(input: {
         }
 
         emit(window, { type: 'tool-start', callId: call.id, name: call.name, title, args })
-        const result = executeAssistantTool(call.name, args)
+        const result = await executeAssistantTool(call.name, args)
         traces.push({
           callId: call.id,
           name: call.name,

@@ -52,6 +52,17 @@ export interface BomLine {
   candidates: BomCandidate[]
 }
 
+/** 结构化 BOM 行，供外部 AI 直接推送，不依赖本地文件 */
+export interface BomLineInput {
+  partNumber: string
+  quantity: number
+  manufacturer?: string
+  package?: string
+  reference?: string
+  /** 原表行号，方便回表核对（选填） */
+  row?: number
+}
+
 export interface BomCheckResult {
   fileName: string
   total: number

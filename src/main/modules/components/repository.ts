@@ -332,14 +332,35 @@ export const componentsRepo = {
     return { skuCount: row.sku, totalQuantity: row.total, lowStockCount: row.low, movementsToday: mov.n }
   },
 
-  lowStockList(limit = 8): Component[] {
+  /** 按大类分解的库存规模，供概览与外部接口展示结构 */
+  statsByKind() {
+    const rows = getDb()
+      .prepare(
+        `SELECT kind,
+                COUNT(*) AS sku,
+                ifnull(SUM(quantity), 0) AS total,
+                ifnull(SUM(CASE WHEN safety_stock > 0 AND quantity <= safety_stock THEN 1 ELSE 0 END), 0) AS low
+         FROM components WHERE status = 'active'
+         GROUP BY kind`
+      )
+      .all() as { kind: string; sku: number; total: number; low: number }[]
+    return rows.map((row) => ({
+      kind: row.kind,
+      skuCount: row.sku,
+      totalQuantity: row.total,
+      lowStockCount: row.low
+    }))
+  },
+
+  lowStockList(limit = 8, kind?: ItemKind): Component[] {
     const rows = getDb()
       .prepare(
         `SELECT ${SELECT_FIELDS} ${FROM_JOIN}
          WHERE c.status = 'active' AND c.safety_stock > 0 AND c.quantity <= c.safety_stock
-         ORDER BY (c.safety_stock - c.quantity) DESC LIMIT ?`
+           ${kind ? 'AND c.kind = @kind' : ''}
+         ORDER BY (c.safety_stock - c.quantity) DESC LIMIT @limit`
       )
-      .all(limit) as ComponentRow[]
+      .all(kind ? { kind, limit } : { limit }) as ComponentRow[]
     return rows.map(mapComponent)
   }
 }

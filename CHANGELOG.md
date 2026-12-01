@@ -32,6 +32,32 @@
 - 导入导出的列定义新增「误差范围」，兼容 `tolerance` / `tol` / `容差` / `误差` / `精度` 等表头写法。
 - MCP 入库工具的 `kind` 枚举随新大类自动扩展，AI 助手也能直接按「工具 / 余料」建档。
 
+## [1.4.2] - 2026-12-01
+
+### 新增
+
+- **MCP 接口对齐 1.4.x 功能**：工具从 14 个扩到 23 个。之前 1.4.0 / 1.4.1 新增的 BOM 核验、商城资料、缓存清理只在界面里能点，第三方 AI 客户端拿不到；现在都能直接驱动。
+  - `check_bom`：传结构化 BOM 行（或本机 `.xlsx` / `.csv` 路径）直接得到逐行结论 —— 齐套 / 库存不够 / 库存里没有 / 同型号多封装待确认，含缺口数量、命中物料、库位与最多 3 个相近候选；`readyToBuild` 汇总能否直接投产。
+  - `recommend_alternatives`：接 `check_bom` 的缺口做替代建议，走已配置模型；没配模型时降级为本地候选并在 `note` 里说明原因。
+  - `get_component_sources`：查立创商城商品编号、中文品牌、实时价格、国内库存、商品图与数据手册直链，支持强制联网刷新与下载 PDF 到本地。
+  - `list_catalog`：一次性返回全部可选值（7 个大类的分类 / 单位 / 包装 / 字段叫法、流水类型、状态、BOM 状态），避免模型猜枚举值。
+  - `create_location`、`update_supplier`：补齐库位新建（支持 `parentCode` 自动拼接）与供应商修改。
+  - `delete_component`：两段式删除，先返回将连带删除的流水与附件数量，带 `confirm=true` 才执行。
+  - `cache_overview`、`clear_cache`：查看与清理四类缓存，范围与设置页一致。
+  - `get_stats` 增加按大类分解，`list_low_stock` 支持按大类过滤。
+
+### 变更
+
+- `add_stock`、`bulk_add_stock`、`update_component` 补齐档案字段：容差、批次、包装形式、最小起订量、湿敏等级、RoHS、标签；入库时若型号已存在，这些字段顺带补写进档案。
+- `get_component` 附带商城资料缓存（不联网），要刷新用 `get_component_sources`。
+- MCP 握手的 `instructions` 重写：给出入库、检索、BOM 两步走、枚举查询、删除策略的最短路径。
+- 工具调用改为异步，`recommend_alternatives`、`get_component_sources` 这类需要联网或调模型的工具不再阻塞事件循环。
+- 内置 AI 助手同步获得 `check_bom`、`recommend_alternatives`、`list_catalog`，BOM 核验可以在对话里直接问。
+
+### 修复
+
+- 自测脚本 `npm run test:mcp` 从 12 项扩到 32 项，覆盖新增工具；此前自测物料残留会导致「归档后检索」断言误报。
+
 ## [Unreleased]
 
 ### 计划中

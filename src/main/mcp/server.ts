@@ -134,10 +134,17 @@ export async function startMcpServer(options: McpServerOptions): Promise<McpServ
             version
           },
           instructions:
-            '这是本机运行的 BoxFlow 库存管理程序，统一管理电子元器件、开发板、电子模块、五金与耗材。' +
-            '用户要求"添加库存/入库/收货"时优先调用 add_stock（型号不存在会自动建档），' +
-            '用 kind 参数指定大类（默认电子元器件）；查询库存用 search_components，可用 kind 过滤；' +
-            '修改数量不要用 update_component。数量单位默认"个"。'
+            '这是本机运行的 BoxFlow 库存管理程序，统一管理电子元器件、开发板、电子模块、五金、耗材、工具与余料。' +
+            '核心用法：' +
+            '① 入库/收货用 add_stock（型号不存在会自动建档），用 kind 指定大类（中文标签，默认电子元器件）；' +
+            '② 查询用 search_components，可按 kind / category / manufacturer / 低库存过滤；' +
+            '③ 增减数量只用 add_stock / remove_stock / set_stock，不要用 update_component 改数量；' +
+            '④ BOM 核验走两步：先 check_bom 传结构化 BOM 行拿到齐套/缺料结论，再对缺口调 recommend_alternatives 取替代方案；' +
+            '⑤ 容差、批次、湿敏等级、包装等档案字段在 add_stock / update_component 里都能填；' +
+            '⑥ 想看立创商城的价格、库存与数据手册用 get_component_sources；' +
+            '⑦ 不确定枚举值（kind / category / unit）先调 list_catalog；' +
+            '⑧ 用户要"删掉"物料时先用 archive_component 归档，只有明确说"彻底删除"才用 delete_component（需 confirm=true）。' +
+            '数量单位默认"个"，所有写操作都会记录操作来源。'
         }
 
         // 通过 result 之外的响应头回传 session，见下方 handler 处理
@@ -163,7 +170,7 @@ export async function startMcpServer(options: McpServerOptions): Promise<McpServ
         if (!name) {
           return failure(id, RpcError.invalidParams, '缺少工具名 name')
         }
-        const result = callTool(name, args, ctx)
+        const result = await callTool(name, args, ctx)
         if (!result.isError) {
           try {
             options.onActivity?.()

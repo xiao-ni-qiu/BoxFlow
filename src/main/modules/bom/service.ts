@@ -10,6 +10,7 @@ import type {
   BomCandidate,
   BomCheckResult,
   BomLine,
+  BomLineInput,
   BomLineState,
   BomMapping,
   BomRecommendPayload,
@@ -196,26 +197,68 @@ function readLines(
     return index >= 0 ? (cells[index] ?? '').trim() : ''
   }
 
-  const merged = new Map<string, RawLine>()
+  const lines: RawLine[] = []
   for (const item of rows) {
     const partNumber = at(item.cells, mapping.partNumber)
     if (!partNumber) continue
-    const manufacturer = at(item.cells, mapping.manufacturer)
-    const pkg = at(item.cells, mapping.package)
-    const reference = at(item.cells, mapping.reference)
-    const required = parseQuantity(at(item.cells, mapping.quantity))
-    const key = `${normalizePart(partNumber)}|${normalizeMaker(manufacturer)}|${normalizePart(pkg)}`
+    lines.push({
+      row: item.row,
+      partNumber,
+      manufacturer: at(item.cells, mapping.manufacturer),
+      package: at(item.cells, mapping.package),
+      reference: at(item.cells, mapping.reference),
+      required: parseQuantity(at(item.cells, mapping.quantity))
+    })
+  }
+  return mergeRaw(lines)
+}
+
+/**
+ * 同型号 + 同厂商 + 同封装的重复行合并累加，位号拼接。
+ * 文件解析与外部传入的结构化行都走这里，保证两条入口的算法完全一致。
+ */
+function mergeRaw(lines: RawLine[]): RawLine[] {
+  const merged = new Map<string, RawLine>()
+  for (const line of lines) {
+    const partNumber = line.partNumber.trim()
+    if (!partNumber) continue
+    const key = `${normalizePart(partNumber)}|${normalizeMaker(line.manufacturer)}|${normalizePart(line.package)}`
     const existing = merged.get(key)
     if (existing) {
-      existing.required += required
+      existing.required += line.required
+      const reference = line.reference.trim()
       if (reference && !existing.reference.includes(reference)) {
         existing.reference = existing.reference ? `${existing.reference} ${reference}` : reference
       }
       continue
     }
-    merged.set(key, { row: item.row, partNumber, manufacturer, package: pkg, reference, required })
+    merged.set(key, {
+      row: line.row,
+      partNumber,
+      manufacturer: line.manufacturer.trim(),
+      package: line.package.trim(),
+      reference: line.reference.trim(),
+      required: line.required
+    })
   }
   return [...merged.values()]
+}
+
+/** 逐行比对库存并汇总，文件入口与外部接口共用 */
+function evaluateAll(rawLines: RawLine[], fileName: string): BomCheckResult {
+  const stock = loadStock()
+  const lines = rawLines.map((line) => evaluate(line, stock))
+  const count = (state: BomLineState): number => lines.filter((line) => line.state === state).length
+
+  return {
+    fileName,
+    total: lines.length,
+    okCount: count('ok'),
+    shortCount: count('short'),
+    missingCount: count('missing'),
+    ambiguousCount: count('ambiguous'),
+    lines
+  }
 }
 
 function evaluate(line: RawLine, stock: StockRow[]): BomLine {
@@ -392,20 +435,28 @@ export const bomService = {
     const parsed = await parseSheet(filePath)
     const rawLines = readLines(parsed.rows, parsed.headers, mapping)
     if (!rawLines.length) throw new AppError('VALIDATION_FAILED', '按当前列映射没有读到任何型号')
+    return evaluateAll(rawLines, basename(filePath))
+  },
 
-    const stock = loadStock()
-    const lines = rawLines.map((line) => evaluate(line, stock))
-    const count = (state: BomLineState): number => lines.filter((line) => line.state === state).length
-
-    return {
-      fileName: basename(filePath),
-      total: lines.length,
-      okCount: count('ok'),
-      shortCount: count('short'),
-      missingCount: count('missing'),
-      ambiguousCount: count('ambiguous'),
-      lines
-    }
+  /**
+   * 直接核验结构化 BOM 行，不需要本地 Excel。
+   * 外部 AI 客户端把识别到的料表整段推过来即可。
+   */
+  checkLines(input: BomLineInput[], fileName = '内联 BOM'): BomCheckResult {
+    const raw: RawLine[] = input.map((line, index) => {
+      const quantity = Number(line.quantity ?? 0)
+      return {
+        row: Number.isFinite(line.row) ? Number(line.row) : index + 1,
+        partNumber: String(line.partNumber ?? '').trim(),
+        manufacturer: String(line.manufacturer ?? '').trim(),
+        package: String(line.package ?? '').trim(),
+        reference: String(line.reference ?? '').trim(),
+        required: Number.isFinite(quantity) ? Math.max(0, Math.round(quantity)) : 0
+      }
+    })
+    const merged = mergeRaw(raw)
+    if (!merged.length) throw new AppError('VALIDATION_FAILED', '没有读到任何型号')
+    return evaluateAll(merged, fileName)
   },
 
   async recommend(payload: BomRecommendPayload): Promise<BomRecommendResult> {

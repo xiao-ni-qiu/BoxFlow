@@ -69,8 +69,8 @@ export const componentsService = {
     }
   },
 
-  lowStock(limit = 8): Component[] {
-    return componentsRepo.lowStockList(limit)
+  lowStock(limit = 8, kind?: ItemKind): Component[] {
+    return componentsRepo.lowStockList(limit, kind)
   },
 
   create(raw: unknown): Component {

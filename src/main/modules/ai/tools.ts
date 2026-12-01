@@ -15,13 +15,16 @@ const ASSISTANT_TOOLS = [
   'list_movements',
   'list_locations',
   'get_stats',
+  'list_catalog',
   'list_suppliers',
   'add_supplier',
   'add_stock',
   'bulk_add_stock',
   'remove_stock',
   'set_stock',
-  'update_component'
+  'update_component',
+  'check_bom',
+  'recommend_alternatives'
 ]
 
 /** 会改动库存或档案的工具，开启「执行前确认」时先问用户 */
@@ -31,7 +34,9 @@ export const WRITE_TOOLS = new Set([
   'remove_stock',
   'set_stock',
   'add_supplier',
-  'update_component'
+  'update_component',
+  'create_location',
+  'update_supplier'
 ])
 
 const TITLES = new Map(TOOLS.map((tool) => [tool.name, tool.title ?? tool.name]))
@@ -67,9 +72,12 @@ function summarize(name: string, args: Record<string, unknown>, raw: Record<stri
   return `${name}${part ? ` ${part}` : ''}${qty}${items}`
 }
 
-export function executeAssistantTool(name: string, args: Record<string, unknown>): ToolExecution {
+export async function executeAssistantTool(
+  name: string,
+  args: Record<string, unknown>
+): Promise<ToolExecution> {
   const ctx: ToolContext = { client: 'assistant', channel: 'ai' }
-  const result = callTool(name, args, ctx)
+  const result = await callTool(name, args, ctx)
   const text = result.content
     .map((part) => part.text)
     .join('\n')

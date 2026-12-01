@@ -8,7 +8,8 @@
  * 覆盖：握手 → 工具清单 → 自动建档入库 → 重复入库累加 → 检索 → 出库 → 概览 → 鉴权拒绝
  */
 
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { homedir } from 'node:os'
 
@@ -206,6 +207,147 @@ async function main() {
     `命中 ${byKind?.total}，kind=${byKind?.items?.[0]?.kind}`
   )
 
+  /* 12.2 容差等新字段能在入库时写入并回读 */
+  const tolerancePart = `SELFTEST-T-${stamp}`
+  const withTol = payload(
+    await rpc('tools/call', {
+      name: 'add_stock',
+      arguments: {
+        partNumber: tolerancePart,
+        quantity: 500,
+        manufacturer: '国巨',
+        package: '0402',
+        tolerance: '±1%',
+        description: '自测电阻'
+      }
+    })
+  )
+  check('add_stock 写入容差', withTol?.component?.tolerance === '±1%', `tolerance=${withTol?.component?.tolerance}`)
+
+  const tolDetail = payload(
+    await rpc('tools/call', { name: 'get_component', arguments: { partNumber: tolerancePart } })
+  )
+  check('get_component 回读容差', tolDetail?.tolerance === '±1%', `tolerance=${tolDetail?.tolerance}`)
+
+  /* 12.3 可选值字典 */
+  const catalog = payload(await rpc('tools/call', { name: 'list_catalog', arguments: {} }))
+  const kindKeys = (catalog?.kinds ?? []).map((k) => k.key)
+  check(
+    'list_catalog 覆盖 7 个大类（含工具/余料）',
+    kindKeys.length === 7 && kindKeys.includes('tool') && kindKeys.includes('surplus'),
+    kindKeys.join(',')
+  )
+
+  /* 12.4 BOM 核验：一行够、一行没有 */
+  const bom = payload(
+    await rpc('tools/call', {
+      name: 'check_bom',
+      arguments: {
+        lines: [
+          { partNumber, quantity: 50, manufacturer: 'ST' },
+          { partNumber: 'NOT-EXIST-XYZ', quantity: 3 }
+        ]
+      }
+    })
+  )
+  check(
+    'check_bom 区分齐套与无此料',
+    bom?.okCount === 1 && bom?.missingCount === 1 && bom?.readyToBuild === false,
+    `ok=${bom?.okCount} missing=${bom?.missingCount} ready=${bom?.readyToBuild}`
+  )
+
+  /* 12.5 缺料替代建议（没配模型时走本地降级） */
+  const rec = payload(
+    await rpc('tools/call', {
+      name: 'recommend_alternatives',
+      arguments: { lines: [{ partNumber: 'NOT-EXIST-XYZ', required: 3, shortage: 3 }] }
+    })
+  )
+  check(
+    'recommend_alternatives 每条缺料都有结论',
+    Array.isArray(rec?.items) && rec.items.length === 1 && typeof rec.items[0].suggestion === 'string',
+    rec?.usedAi ? 'AI 建议' : `本地降级：${rec?.note ?? ''}`
+  )
+
+  /* 12.6 缓存概览 */
+  const cacheOv = payload(await rpc('tools/call', { name: 'cache_overview', arguments: {} }))
+  check('cache_overview 列出四类缓存', (cacheOv?.items ?? []).length === 4, `总计 ${cacheOv?.totalLabel}`)
+
+  /* 12.7 新建库位 */
+  const loc = payload(
+    await rpc('tools/call', {
+      name: 'create_location',
+      arguments: { code: `T${stamp}`, name: '自测库位', kind: 'box' }
+    })
+  )
+  check('create_location 建库位成功', loc?.ok === true, loc?.message)
+
+  /* 12.8 供应商改名/改联系方式 */
+  const supplierName = `自测供应商-${stamp}`
+  await rpc('tools/call', { name: 'add_supplier', arguments: { name: supplierName } })
+  const sup = payload(
+    await rpc('tools/call', {
+      name: 'update_supplier',
+      arguments: { name: supplierName, phone: '12345678', paymentTerms: '月结 30 天' }
+    })
+  )
+  check('update_supplier 改字段生效', sup?.supplier?.phone === '12345678', sup?.message)
+
+  /* 12.9 商城资料能调用（联网，只校验结构不校验命中） */
+  const src = payload(
+    await rpc('tools/call', { name: 'get_component_sources', arguments: { partNumber } })
+  )
+  check(
+    'get_component_sources 返回可用结构',
+    src !== null && typeof src?.state === 'string',
+    `state=${src?.state} score=${src?.source?.matchScore ?? src?.candidates?.[0]?.score ?? '-'}`
+  )
+
+  /* 12.10 删除走两段式：先看影响，再确认 */
+  const preview = payload(
+    await rpc('tools/call', { name: 'delete_component', arguments: { partNumber: bulkB } })
+  )
+  check('delete_component 未确认时只报影响', preview?.needConfirm === true, preview?.message)
+
+  const gone = payload(
+    await rpc('tools/call', {
+      name: 'delete_component',
+      arguments: { partNumber: bulkB, confirm: true }
+    })
+  )
+  check('delete_component 确认后真删', gone?.ok === true, gone?.message)
+
+  /* 12.11 check_bom 支持直接读本机 CSV */
+  const csvPart = `SELFTEST-CSV-${stamp}`
+  await rpc('tools/call', { name: 'add_stock', arguments: { partNumber: csvPart, quantity: 100 } })
+  const csvPath = join(tmpdir(), `boxflow-bom-${stamp}.csv`)
+  writeFileSync(
+    csvPath,
+    `型号,数量,厂商,封装,位号\n${csvPart},10,ST,LQFP-48,U1\nNOT-EXIST-ABC,5,,,R1\n`,
+    'utf8'
+  )
+  const bomFile = payload(
+    await rpc('tools/call', {
+      name: 'check_bom',
+      arguments: { filePath: csvPath, fileName: 'bom-selftest.csv', onlyProblems: true }
+    })
+  )
+  check(
+    'check_bom 能直接读 CSV 并自动识别列',
+    bomFile?.total === 2 && bomFile?.okCount === 1 && bomFile?.missingCount === 1 && bomFile?.returned === 1,
+    `total=${bomFile?.total} ok=${bomFile?.okCount} returned=${bomFile?.returned}`
+  )
+
+  /* 12.12 清理缓存 */
+  const cleared = payload(
+    await rpc('tools/call', { name: 'clear_cache', arguments: { keys: ['sources', 'logs'] } })
+  )
+  check(
+    'clear_cache 返回释放量',
+    cleared?.ok === true && typeof cleared?.freedBytes === 'number',
+    cleared?.message
+  )
+
   /* 13. 鉴权拒绝 */
   const denied = await rpc('tools/list', {}, { token: 'wrong-token', expectHttp: 401 })
   check('错误令牌返回 401', denied?.error?.code === -32001)
@@ -230,7 +372,7 @@ async function main() {
   check('归档物料再次入库自动恢复', revived?.reactivated === true, revived?.message)
 
   /* 17. 收尾：把自测物料全部归档 */
-  for (const pn of [partNumber, bulkA, bulkB]) {
+  for (const pn of [partNumber, bulkA, bulkB, tolerancePart, csvPart]) {
     await rpc('tools/call', {
       name: 'archive_component',
       arguments: { partNumber: pn, restore: false }
