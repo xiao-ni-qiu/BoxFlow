@@ -60,6 +60,14 @@ export const COMPONENT_COLUMNS: ColumnDef[] = [
     width: 12
   },
   {
+    key: 'tolerance',
+    label: '误差范围',
+    aliases: ['tolerance', 'tol', '容差', '误差', '精度'],
+    kind: 'text',
+    width: 10,
+    hint: '如 ±1%、±10%、±20ppm'
+  },
+  {
     key: 'quantity',
     label: '数量',
     aliases: ['quantity', 'qty', 'stock', 'amount', '库存', '库存数量', '在手数量'],

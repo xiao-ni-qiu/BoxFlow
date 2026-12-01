@@ -200,5 +200,12 @@ CREATE UNIQUE INDEX IF NOT EXISTS ux_component_sources ON component_sources (com
     // 换到国内站后这些缓存不能再用（价格口径会误导采购），直接清掉，
     // 下次打开详情按国内站重新检索，用户手动指定的关联也会一并重来。
     sql: `DELETE FROM component_sources;`
+  },
+  {
+    version: 8,
+    name: 'component-tolerance',
+    // 误差范围（容差）：电阻 ±1%、电容 ±10%、晶振 ±20ppm 这类参数，
+    // 是选型替代时最先要对的指标，单独存一列方便展示与后续筛选。
+    sql: `ALTER TABLE components ADD COLUMN tolerance TEXT;`
   }
 ]

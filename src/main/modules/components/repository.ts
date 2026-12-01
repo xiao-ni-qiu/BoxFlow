@@ -16,6 +16,7 @@ interface ComponentRow {
   quantity: number
   unit: string
   safety_stock: number
+  tolerance: string | null
   unit_price: number | null
   currency: string
   moq: number | null
@@ -39,7 +40,7 @@ const SELECT_FIELDS = `
   c.date_code, c.packaging, c.quantity, c.unit, c.safety_stock, c.unit_price,
   c.currency, c.moq, c.msl, c.rohs, c.location_id, c.location_full_code,
   c.supplier_id, s.name AS supplier_name, c.image_path, c.image_url, c.tags, c.note,
-  c.status, c.created_at, c.updated_at
+  c.status, c.created_at, c.updated_at, c.tolerance
 `
 
 const FROM_JOIN = 'FROM components c LEFT JOIN suppliers s ON s.id = c.supplier_id'
@@ -58,6 +59,7 @@ export function mapComponent(row: ComponentRow): Component {
     quantity: row.quantity,
     unit: row.unit,
     safetyStock: row.safety_stock,
+    tolerance: row.tolerance,
     unitPrice: row.unit_price,
     currency: row.currency,
     moq: row.moq,
@@ -204,6 +206,7 @@ export const componentsRepo = {
     quantity: number
     unit: string
     safetyStock: number
+    tolerance?: string | null
     unitPrice: number | null
     currency: string
     moq: number | null
@@ -223,16 +226,16 @@ export const componentsRepo = {
         `INSERT INTO components (
           id, kind, part_number, manufacturer, category, package, description, date_code, packaging,
           quantity, unit, safety_stock, unit_price, currency, moq, msl, rohs,
-          location_id, location_full_code, supplier_id, tags, note, image_url,
+          location_id, location_full_code, supplier_id, tags, note, image_url, tolerance,
           status, created_at, updated_at
         ) VALUES (
           @id, @kind, @partNumber, @manufacturer, @category, @package, @description, @dateCode, @packaging,
           @quantity, @unit, @safetyStock, @unitPrice, @currency, @moq, @msl, @rohs,
-          @locationId, @locationFullCode, @supplierId, @tags, @note, @imageUrl,
+          @locationId, @locationFullCode, @supplierId, @tags, @note, @imageUrl, @tolerance,
           'active', @ts, @ts
         )`
       )
-      .run({ id, ...data, imageUrl: data.imageUrl ?? null, ts })
+      .run({ id, ...data, imageUrl: data.imageUrl ?? null, tolerance: data.tolerance ?? null, ts })
     return id
   },
 

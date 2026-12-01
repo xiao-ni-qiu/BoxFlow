@@ -25,6 +25,8 @@ function defaults(): AppSettings {
     closeToTray: true,
     launchAtLogin: false,
     fontFamily: 'misans',
+    theme: 'light',
+    accentColor: 'indigo',
     sourceEnabled: true,
     sourceAutoLookup: true,
     sourceCacheDays: 7

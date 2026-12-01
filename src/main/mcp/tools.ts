@@ -175,7 +175,7 @@ export const TOOLS: ToolDefinition[] = [
     name: 'add_stock',
     title: '入库（自动建档）',
     description:
-      '把物料加入库存（电子元器件 / 开发板 / 电子模块 / 五金 / 耗材，用 kind 指定大类）。' +
+      '把物料加入库存（电子元器件 / 开发板 / 电子模块 / 五金 / 耗材 / 工具 / 余料，用 kind 指定大类）。' +
       '若该型号尚不存在会自动建档，因此这是"快速添加库存"的首选工具。返回操作后的库存数量。',
     inputSchema: {
       type: 'object',

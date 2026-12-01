@@ -22,9 +22,11 @@
   --danger-soft: rgba(185, 28, 28, 0.07);
   --ok: #15803d;
   --ok-soft: rgba(21, 128, 61, 0.08);
+  color-scheme: light;
 }
 
 [data-theme='dark'] {
+  color-scheme: dark;
   --bg-app: #131312;
   --bg-panel: #161615;
   --bg-surface: #1a1a19;
@@ -42,6 +44,60 @@
   --danger-soft: rgba(248, 113, 113, 0.12);
   --ok: #4ade80;
   --ok-soft: rgba(74, 222, 128, 0.12);
+}
+
+/*
+ * 主题色：只覆盖强调色这一组变量，深浅两套各自给一组值。
+ * 深色主题的色值要更亮一档，否则压在深底上会发灰。
+ */
+[data-accent='blue'] {
+  --accent: #2563eb;
+  --accent-soft: rgba(37, 99, 235, 0.08);
+}
+[data-accent='teal'] {
+  --accent: #0d9488;
+  --accent-soft: rgba(13, 148, 136, 0.09);
+}
+[data-accent='emerald'] {
+  --accent: #059669;
+  --accent-soft: rgba(5, 150, 105, 0.09);
+}
+[data-accent='amber'] {
+  --accent: #d97706;
+  --accent-soft: rgba(217, 119, 6, 0.1);
+}
+[data-accent='rose'] {
+  --accent: #e11d48;
+  --accent-soft: rgba(225, 29, 72, 0.08);
+}
+[data-accent='violet'] {
+  --accent: #7c3aed;
+  --accent-soft: rgba(124, 58, 237, 0.08);
+}
+
+[data-theme='dark'][data-accent='blue'] {
+  --accent: #60a5fa;
+  --accent-soft: rgba(96, 165, 250, 0.15);
+}
+[data-theme='dark'][data-accent='teal'] {
+  --accent: #2dd4bf;
+  --accent-soft: rgba(45, 212, 191, 0.14);
+}
+[data-theme='dark'][data-accent='emerald'] {
+  --accent: #34d399;
+  --accent-soft: rgba(52, 211, 153, 0.14);
+}
+[data-theme='dark'][data-accent='amber'] {
+  --accent: #fbbf24;
+  --accent-soft: rgba(251, 191, 36, 0.14);
+}
+[data-theme='dark'][data-accent='rose'] {
+  --accent: #fb7185;
+  --accent-soft: rgba(251, 113, 133, 0.15);
+}
+[data-theme='dark'][data-accent='violet'] {
+  --accent: #a78bfa;
+  --accent-soft: rgba(167, 139, 250, 0.15);
 }
 
 /* 字体切换：通过 html 的 data-font 属性覆盖 --font-ui */

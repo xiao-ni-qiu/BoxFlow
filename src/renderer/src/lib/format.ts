@@ -29,3 +29,16 @@ export function dash(value: string | null | undefined): string {
   const trimmed = (value ?? '').trim()
   return trimmed || '—'
 }
+
+export function formatBytes(bytes: number | null | undefined): string {
+  const value = Math.max(0, bytes ?? 0)
+  if (value < 1024) return `${value} B`
+  const units = ['KB', 'MB', 'GB', 'TB']
+  let size = value / 1024
+  let index = 0
+  while (size >= 1024 && index < units.length - 1) {
+    size /= 1024
+    index += 1
+  }
+  return `${size < 10 ? size.toFixed(1) : Math.round(size)} ${units[index]}`
+}

@@ -27,7 +27,15 @@ export const UNITS = ['个', '片', '只', '颗', '盘', '卷', 'm', 'g'] as con
 
 /* ------------------------- 物料大类 ------------------------- */
 
-export const ITEM_KINDS = ['component', 'board', 'module', 'hardware', 'consumable'] as const
+export const ITEM_KINDS = [
+  'component',
+  'board',
+  'module',
+  'hardware',
+  'consumable',
+  'tool',
+  'surplus'
+] as const
 
 export type ItemKind = (typeof ITEM_KINDS)[number]
 
@@ -134,6 +142,38 @@ export const KIND_META: Record<ItemKind, KindMeta> = {
     units: ['卷', '瓶', '支', '包', 'm', 'g'],
     packagings: ['盒装', '瓶装', '卷装', '散装'],
     defaultUnit: '瓶'
+  },
+  tool: {
+    key: 'tool',
+    label: '工具',
+    noun: '工具',
+    specLabel: '型号',
+    specPlaceholder: 'GOOT RX-802AS 焊台',
+    makerLabel: '品牌',
+    makerPlaceholder: '白光 / 史丹利 / 世达',
+    packageLabel: '规格',
+    packagePlaceholder: '220V 70W / M3 内六角',
+    descriptionPlaceholder: '用途、量程、配件与磨损情况',
+    categories: ['焊接工具', '拆焊工具', '测量仪器', '手动工具', '电动工具', '辅助工具', '其他'],
+    units: ['个', '把', '套', '台', '支'],
+    packagings: ['原包', '盒装', '散装'],
+    defaultUnit: '个'
+  },
+  surplus: {
+    key: 'surplus',
+    label: '余料',
+    noun: '余料',
+    specLabel: '规格',
+    specPlaceholder: '0402 10K ±1% 余料',
+    makerLabel: '品牌',
+    makerPlaceholder: '国巨 / 三星 / 村田',
+    packageLabel: '封装',
+    packagePlaceholder: '0402 / 0603',
+    descriptionPlaceholder: '拆机余料、尾盘、混装说明',
+    categories: ['电阻', '电容', '电感', '二极管', '三极管', '连接器', '其他'],
+    units: ['个', '盘', '卷', 'g'],
+    packagings: ['散装', '袋装', '盘装'],
+    defaultUnit: '个'
   }
 }
 
@@ -166,7 +206,12 @@ export function normalizeKind(raw: unknown): ItemKind {
     五金: 'hardware',
     五金件: 'hardware',
     紧固件: 'hardware',
-    耗材: 'consumable'
+    耗材: 'consumable',
+    工具: 'tool',
+    仪器: 'tool',
+    余料: 'surplus',
+    剩料: 'surplus',
+    尾料: 'surplus'
   }
   return alias[text] ?? 'component'
 }

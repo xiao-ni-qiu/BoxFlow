@@ -1,5 +1,6 @@
 import { AppError } from '../errors'
 import type { AppSettings } from '@shared/types'
+import { ACCENT_KEYS, THEME_MODES } from '@shared/theme'
 
 export function assertSettingsPatch(payload: Record<string, unknown>): Partial<AppSettings> {
   const patch: Partial<AppSettings> = {}
@@ -24,6 +25,20 @@ export function assertSettingsPatch(payload: Record<string, unknown>): Partial<A
     const value = String(payload.fontFamily ?? '').trim()
     if (!value) throw new AppError('VALIDATION_FAILED', '字体不能为空')
     patch.fontFamily = value
+  }
+  if ('theme' in payload) {
+    const value = String(payload.theme ?? '')
+    if (!(THEME_MODES as readonly string[]).includes(value)) {
+      throw new AppError('VALIDATION_FAILED', '未知的明暗模式')
+    }
+    patch.theme = value
+  }
+  if ('accentColor' in payload) {
+    const value = String(payload.accentColor ?? '')
+    if (!(ACCENT_KEYS as readonly string[]).includes(value)) {
+      throw new AppError('VALIDATION_FAILED', '未知的主题色')
+    }
+    patch.accentColor = value
   }
   if ('sourceEnabled' in payload) patch.sourceEnabled = Boolean(payload.sourceEnabled)
   if ('sourceAutoLookup' in payload) patch.sourceAutoLookup = Boolean(payload.sourceAutoLookup)

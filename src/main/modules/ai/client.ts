@@ -498,8 +498,94 @@ export async function streamChat(options: StreamOptions): Promise<TurnResult> {
   }
 }
 
-/* ---------------------------- 可用模型列表 ---------------------------- */
+/**
+ * 一次性问答（不流式、不带工具）。
+ * 给 BOM 替代建议这类「发一段结构化数据、要一段结构化回答」的场景用。
+ */
+export async function completeText(options: {
+  protocol: AiProtocol
+  baseUrl: string
+  apiKey: string
+  model: string
+  system: string
+  messages: { role: 'user' | 'assistant'; content: string }[]
+  maxTokens?: number
+  temperature?: number
+  timeoutMs?: number
+}): Promise<string> {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), options.timeoutMs ?? 60000)
 
+  try {
+    if (options.protocol === 'anthropic') {
+      const response = await fetch(endpoint(options.baseUrl, '/messages'), {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-api-key': options.apiKey,
+          'anthropic-version': ANTHROPIC_VERSION
+        },
+        body: JSON.stringify({
+          model: options.model,
+          max_tokens: options.maxTokens ?? 2048,
+          temperature: options.temperature ?? 0.2,
+          system: options.system,
+          messages: options.messages.map((message) => ({
+            role: message.role,
+            content: [{ type: 'text', text: message.content }]
+          }))
+        }),
+        signal: controller.signal
+      })
+      if (!response.ok) {
+        throw explainHttpError(response.status, await response.text(), 'Anthropic')
+      }
+      const data = (await response.json()) as { content?: { type: string; text?: string }[] }
+      return (data.content ?? [])
+        .filter((block) => block.type === 'text')
+        .map((block) => block.text ?? '')
+        .join('')
+    }
+
+    const response = await fetch(endpoint(options.baseUrl, '/chat/completions'), {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${options.apiKey || 'local'}`
+      },
+      body: JSON.stringify({
+        model: options.model,
+        temperature: options.temperature ?? 0.2,
+        max_tokens: options.maxTokens ?? 2048,
+        messages: [{ role: 'system', content: options.system }, ...options.messages]
+      }),
+      signal: controller.signal
+    })
+    if (!response.ok) {
+      throw explainHttpError(response.status, await response.text(), '模型服务')
+    }
+    const data = (await response.json()) as {
+      choices?: { message?: { content?: string | null } }[]
+    }
+    return data.choices?.[0]?.message?.content ?? ''
+  } catch (err) {
+    if (err instanceof AppError) throw err
+    if (err instanceof Error && err.name === 'AbortError') {
+      throw new AppError('AI_FAILED', '模型响应超时，请稍后重试或换一个更快的模型')
+    }
+    if (err instanceof Error) {
+      if (/fetch failed|ENOTFOUND|ECONNREFUSED|ETIMEDOUT|network/i.test(err.message)) {
+        throw new AppError('AI_FAILED', `连不上模型服务（${err.message}）`)
+      }
+      throw new AppError('AI_FAILED', err.message)
+    }
+    throw new AppError('AI_FAILED', '调用模型失败')
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+/* ---------------------------- 可用模型列表 ---------------------------- */
 /**
  * 这些多半不是对话模型，读回来一股脑塞进下拉框反而难找。
  * 过滤只影响菜单展示，不影响手填——用户想用哪个仍然可以直接输入。

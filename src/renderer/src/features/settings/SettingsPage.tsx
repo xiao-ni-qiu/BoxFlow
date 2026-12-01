@@ -1,10 +1,12 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { FolderOpen, Type } from 'lucide-react'
+import { Check, FolderOpen, Type } from 'lucide-react'
+import { ACCENTS, THEME_LABELS, THEME_MODES, normalizeAccent, normalizeTheme } from '@shared/theme'
 import { api, ApiError } from '@renderer/lib/api'
 import { Button, Field, Input, Modal, Select, Switch, useToast } from '@renderer/components/ui'
 import { PageHeader } from '@renderer/features/overview/OverviewPage'
 import { AiPanel } from './AiPanel'
+import { CachePanel } from './CachePanel'
 import { McpPanel } from './McpPanel'
 import { SourcesPanel } from './SourcesPanel'
 import { WebdavPanel } from './WebdavPanel'
@@ -133,6 +135,13 @@ export function SettingsPage() {
         </Card>
 
         <Card
+          title="缓存清理"
+          description="检索快照、已下载手册、对话记录与日志，清掉不占地方也不影响库存"
+        >
+          <CachePanel />
+        </Card>
+
+        <Card
           title="WebDAV 备份"
           description="把数据库快照传到坚果云等 WebDAV 网盘，换电脑或误删时可一键恢复"
         >
@@ -155,9 +164,61 @@ export function SettingsPage() {
 
         <Card
           title="外观"
-          description="切换界面字体，应用内所有文字即时生效"
+          description="明暗模式、主题色与界面字体，改完立即生效"
         >
           <div style={{ marginTop: -12 }}>
+            <SettingRow label="主题" hint="深色模式适合夜间；跟随系统会随系统设置在两种模式间自动切换">
+              <div
+                className="flex gap-0.5 rounded-ctl p-0.5"
+                style={{ background: 'var(--bg-sunken)' }}
+              >
+                {THEME_MODES.map((mode) => {
+                  const active = normalizeTheme(settings.theme) === mode
+                  return (
+                    <button
+                      key={mode}
+                      type="button"
+                      onClick={() => patch.mutate({ theme: mode })}
+                      className="rounded-[6px] px-2.5 py-[3px] text-[12px] transition-colors duration-fast"
+                      style={
+                        active
+                          ? {
+                              background: 'var(--accent-soft)',
+                              color: 'var(--accent)',
+                              fontWeight: 500
+                            }
+                          : { color: 'var(--text-2)' }
+                      }
+                    >
+                      {THEME_LABELS[mode]}
+                    </button>
+                  )
+                })}
+              </div>
+            </SettingRow>
+            <SettingRow label="主题色" hint="作用于选中项、主按钮与强调文字">
+              <div className="flex items-center gap-2">
+                {ACCENTS.map((accent) => {
+                  const active = normalizeAccent(settings.accentColor) === accent.key
+                  return (
+                    <button
+                      key={accent.key}
+                      type="button"
+                      aria-label={accent.label}
+                      title={accent.label}
+                      onClick={() => patch.mutate({ accentColor: accent.key })}
+                      className="flex h-6 w-6 items-center justify-center rounded-full transition-transform duration-fast hover:scale-110"
+                      style={{
+                        background: accent.swatch,
+                        boxShadow: active ? '0 0 0 2px var(--bg-surface), 0 0 0 3.5px ' + accent.swatch : 'none'
+                      }}
+                    >
+                      {active ? <Check size={12} strokeWidth={3} color="#fff" /> : null}
+                    </button>
+                  )
+                })}
+              </div>
+            </SettingRow>
             <SettingRow label="界面字体" hint="默认使用小米 MiSans，免费可商用">
               <div className="w-[220px]">
                 <Select

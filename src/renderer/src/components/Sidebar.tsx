@@ -3,8 +3,11 @@ import {
   ArrowLeftRight,
   Boxes,
   CircuitBoard,
+  ClipboardCheck,
   Cpu,
+  Hammer,
   Info,
+  Layers,
   LayoutGrid,
   MapPin,
   Package,
@@ -17,11 +20,14 @@ import {
 export type ViewKey =
   | 'overview'
   | 'assistant'
+  | 'bom'
   | 'components'
   | 'boards'
   | 'modules'
   | 'hardware'
   | 'consumables'
+  | 'tool'
+  | 'surplus'
   | 'suppliers'
   | 'movements'
   | 'locations'
@@ -43,10 +49,13 @@ const MAIN_NAV: NavItem[] = [
   { key: 'modules', label: '电子模块', icon: Cpu },
   { key: 'hardware', label: '五金', icon: Wrench },
   { key: 'consumables', label: '耗材', icon: Package },
+  { key: 'tool', label: '工具', icon: Hammer },
+  { key: 'surplus', label: '余料', icon: Layers },
   { key: 'locations', label: '存放位置', icon: MapPin }
 ]
 
 const SUB_NAV: NavItem[] = [
+  { key: 'bom', label: 'BOM 核验', icon: ClipboardCheck },
   { key: 'suppliers', label: '供应商', icon: Users },
   { key: 'movements', label: '出入库流水', icon: ArrowLeftRight }
 ]

@@ -15,6 +15,9 @@ import { assertSettingsPatch, assertWebdavPatch } from './validate'
 import { mcpStatus, restartMcp } from '../mcp'
 import * as ai from '../modules/ai/service'
 import { sourcesService } from '../modules/sources/service'
+import { cacheService } from '../modules/cache/service'
+import { bomService } from '../modules/bom/service'
+import type { CacheKey } from '@shared/cache'
 import * as webdav from '../modules/backup/service'
 import { randomBytes } from 'node:crypto'
 import {
@@ -240,6 +243,62 @@ export function registerIpcHandlers(getWindow: () => BrowserWindow | null): void
     })
     run()
     return true
+  })
+
+  handle(IPC.bomPickFile, async () => {
+    const win = getWindow()
+    const options = {
+      title: '选择 BOM 文件',
+      properties: ['openFile' as const],
+      filters: [{ name: 'BOM 表格', extensions: ['xlsx', 'xlsm', 'csv'] }]
+    }
+    const result = win
+      ? await dialog.showOpenDialog(win, options)
+      : await dialog.showOpenDialog(options)
+    if (result.canceled || !result.filePaths.length) return null
+    return bomService.parse(result.filePaths[0])
+  })
+  handle(IPC.bomCheck, (p) => {
+    const { filePath, mapping } = asObject(p) as {
+      filePath?: string
+      mapping?: Record<string, string>
+    }
+    if (!filePath) throw new AppError('VALIDATION_FAILED', '还没有选择 BOM 文件')
+    const source = mapping ?? {}
+    return bomService.check(filePath, {
+      partNumber: String(source.partNumber ?? ''),
+      quantity: String(source.quantity ?? ''),
+      manufacturer: String(source.manufacturer ?? ''),
+      package: String(source.package ?? ''),
+      reference: String(source.reference ?? '')
+    })
+  })
+  handle(IPC.bomRecommend, (p) => {
+    const raw = asObject(p).lines
+    const lines = Array.isArray(raw)
+      ? raw.map((item) => {
+          const row = asObject(item)
+          return {
+            partNumber: String(row.partNumber ?? '').trim(),
+            manufacturer: String(row.manufacturer ?? ''),
+            package: String(row.package ?? ''),
+            required: Number(row.required ?? 0) || 0,
+            shortage: Number(row.shortage ?? 0) || 0
+          }
+        })
+      : []
+    return bomService.recommend({ lines })
+  })
+
+  handle(IPC.cacheOverview, () => cacheService.overview())
+  handle(IPC.cacheClear, (p) => {
+    const allowed: CacheKey[] = ['sources', 'datasheets', 'ai', 'logs']
+    const raw = asObject(p).keys
+    const keys = Array.isArray(raw)
+      ? raw.filter((key): key is CacheKey => allowed.includes(key as CacheKey))
+      : []
+    if (!keys.length) throw new AppError('VALIDATION_FAILED', '没有选择要清理的项')
+    return cacheService.clear(keys)
   })
 
   handle(IPC.webdavStatus, () => webdav.status())

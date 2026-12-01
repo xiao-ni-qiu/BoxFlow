@@ -43,6 +43,7 @@ export const componentCreateSchema = z.object({
   description: nullableTrimmed(400),
   dateCode: nullableTrimmed(40),
   packaging: nullableTrimmed(20),
+  tolerance: nullableTrimmed(30),
   quantity: nonNegativeInt,
   unit: z.string().trim().max(10).optional().nullable(),
   safetyStock: nonNegativeInt,

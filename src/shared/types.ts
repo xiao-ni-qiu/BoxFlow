@@ -13,6 +13,8 @@ export interface Component {
   quantity: number
   unit: string
   safetyStock: number
+  /** 误差范围 / 容差，如 ±1%、±10%、±20ppm */
+  tolerance: string | null
   unitPrice: number | null
   currency: string
   moq: number | null
@@ -143,6 +145,10 @@ export interface AppSettings {
   closeToTray: boolean
   /** 界面字体，默认 'misans'（小米 MiSans） */
   fontFamily: string
+  /** 明暗模式：light / dark / system */
+  theme: string
+  /** 主题色键名，见 shared/theme.ts */
+  accentColor: string
   /** 是否启用「商城资料」（立创商城检索） */
   sourceEnabled: boolean
   /** 打开物料详情时是否自动检索；关掉后只在点按钮时联网 */

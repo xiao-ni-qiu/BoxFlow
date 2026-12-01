@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Pencil, Trash2, X } from 'lucide-react'
 import type { Component } from '@shared/types'
@@ -9,7 +9,7 @@ import { Button, Drawer, IconButton } from '@renderer/components/ui'
 import { ComponentImage, ImageLightbox } from './ComponentImage'
 import { ComponentSources } from './ComponentSources'
 
-function Row({ label, value, mono }: { label: string; value: string; mono?: boolean }) {
+function Row({ label, value, mono }: { label: string; value: ReactNode; mono?: boolean }) {
   return (
     <div className="flex items-start py-2" style={{ borderTop: '1px solid var(--hair)' }}>
       <span className="w-24 shrink-0 text-[12px] text-t3">{label}</span>
@@ -116,6 +116,18 @@ export function ComponentDrawer({
         <div>
           <Row label="存放位置" value={dash(component.locationFullCode)} />
           <Row label={meta.packageLabel} value={dash(component.package)} />
+          {component.kind === 'component' ? (
+            <Row
+              label="误差范围"
+              value={
+                component.tolerance ? (
+                  component.tolerance
+                ) : (
+                  <span className="text-t3">未填写 · 编辑里可补</span>
+                )
+              }
+            />
+          ) : null}
           <Row label="包装形式" value={dash(component.packaging)} />
           <Row label="批次号" value={dash(component.dateCode)} />
           <Row label="主供应商" value={dash(component.supplierName)} />

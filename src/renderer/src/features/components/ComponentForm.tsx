@@ -26,6 +26,7 @@ interface FormState {
   description: string
   dateCode: string
   packaging: string
+  tolerance: string
   quantity: string
   unit: string
   safetyStock: string
@@ -50,6 +51,7 @@ function emptyState(kind: ItemKind): FormState {
     description: '',
     dateCode: '',
     packaging: '',
+    tolerance: '',
     quantity: '0',
     unit: KIND_META[kind].defaultUnit,
     safetyStock: '0',
@@ -75,6 +77,7 @@ function toState(component: Component): FormState {
     description: component.description ?? '',
     dateCode: component.dateCode ?? '',
     packaging: component.packaging ?? '',
+    tolerance: component.tolerance ?? '',
     quantity: String(component.quantity),
     unit: component.unit,
     safetyStock: String(component.safetyStock),
@@ -215,6 +218,7 @@ export function ComponentForm({
       description: form.description.trim() || null,
       dateCode: form.dateCode.trim() || null,
       packaging: form.packaging || null,
+      tolerance: form.tolerance.trim() || null,
       unit: form.unit || '个',
       safetyStock: Number(form.safetyStock || 0),
       unitPrice: form.unitPrice === '' ? null : Number(form.unitPrice),
@@ -422,6 +426,15 @@ export function ComponentForm({
             placeholder="2432"
           />
         </Field>
+        {form.kind === 'component' ? (
+          <Field label="误差范围" hint="容差，如 ±1% / ±10% / ±20ppm">
+            <Input
+              value={form.tolerance}
+              onChange={(e) => set('tolerance', e.target.value)}
+              placeholder="±1%"
+            />
+          </Field>
+        ) : null}
         {showSpecFields ? (
           <Field label="湿敏等级 MSL" hint="1-6，选填">
             <Input

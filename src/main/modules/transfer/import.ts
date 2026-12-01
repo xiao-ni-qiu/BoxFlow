@@ -310,6 +310,7 @@ function importComponentRow(
     description: (v.description as string) || null,
     dateCode: (v.dateCode as string) || null,
     packaging: (v.packaging as string) || null,
+    tolerance: (v.tolerance as string) || null,
     unit: (v.unit as string) || '个',
     safetyStock: typeof v.safetyStock === 'number' ? v.safetyStock : 0,
     unitPrice: typeof v.unitPrice === 'number' ? v.unitPrice : null,

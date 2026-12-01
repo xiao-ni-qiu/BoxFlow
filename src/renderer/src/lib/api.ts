@@ -25,6 +25,14 @@ import type {
   TransferEntity
 } from '@shared/transfer'
 import type {
+  BomCheckResult,
+  BomMapping,
+  BomRecommendPayload,
+  BomRecommendResult,
+  BomSheetPreview
+} from '@shared/bom'
+import type { CacheClearResult, CacheKey, CacheOverview } from '@shared/cache'
+import type {
   AppSettings,
   Component,
   ComponentListQuery,
@@ -224,6 +232,17 @@ export const api = {
     openDataDir: () => call<boolean>(IPC.settingsOpenDataDir),
     backupNow: () => call<{ path: string }>(IPC.settingsBackupNow),
     resetData: () => call<boolean>(IPC.settingsResetDemo)
+  },
+  cache: {
+    overview: () => call<CacheOverview>(IPC.cacheOverview),
+    clear: (keys: CacheKey[]) => call<CacheClearResult>(IPC.cacheClear, { keys })
+  },
+  bom: {
+    pickFile: () => call<BomSheetPreview | null>(IPC.bomPickFile),
+    check: (filePath: string, mapping: BomMapping) =>
+      call<BomCheckResult>(IPC.bomCheck, { filePath, mapping }),
+    recommend: (lines: BomRecommendPayload['lines']) =>
+      call<BomRecommendResult>(IPC.bomRecommend, { lines })
   },
   mcp: {
     status: () => call<McpStatus>(IPC.mcpStatus),

@@ -67,6 +67,13 @@ export const IPC = {
   settingsBackupNow: 'settings:backupNow',
   settingsResetDemo: 'settings:resetDemo',
 
+  cacheOverview: 'cache:overview',
+  cacheClear: 'cache:clear',
+
+  bomPickFile: 'bom:pickFile',
+  bomCheck: 'bom:check',
+  bomRecommend: 'bom:recommend',
+
   webdavStatus: 'webdav:status',
   webdavSave: 'webdav:save',
   webdavTest: 'webdav:test',
