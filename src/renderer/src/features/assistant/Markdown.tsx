@@ -96,9 +96,18 @@ export function Markdown({ text }: { text: string }) {
     // 无序列表
     if (/^\s*[-*]\s+/.test(line)) {
       const items: string[] = []
-      while (index < lines.length && /^\s*[-*]\s+/.test(lines[index])) {
-        items.push(lines[index].replace(/^\s*[-*]\s+/, ''))
-        index += 1
+      while (index < lines.length) {
+        if (/^\s*[-*]\s+/.test(lines[index])) {
+          items.push(lines[index].replace(/^\s*[-*]\s+/, ''))
+          index += 1
+          continue
+        }
+        // 项与项之间的空行不应把列表截成两段
+        if (!lines[index].trim() && /^\s*[-*]\s+/.test(lines[index + 1] ?? '')) {
+          index += 1
+          continue
+        }
+        break
       }
       blocks.push(
         <ul key={`ul-${index}`} className="my-1.5 space-y-1 pl-4">
@@ -113,18 +122,33 @@ export function Markdown({ text }: { text: string }) {
       continue
     }
 
-    // 有序列表
+    /**
+     * 有序列表：序号直接取模型写的数字，而不是交给浏览器计数。
+     * 模型常在项之间插空行，若按块交给 <ol> 会每段都从 1 重新开始，
+     * 用户看到的就是「1. 1. 1.」；这里既跨空行合并，也按原文数字渲染。
+     */
     if (/^\s*\d+[.)]\s+/.test(line)) {
-      const items: string[] = []
-      while (index < lines.length && /^\s*\d+[.)]\s+/.test(lines[index])) {
-        items.push(lines[index].replace(/^\s*\d+[.)]\s+/, ''))
-        index += 1
+      const items: { num: string; text: string }[] = []
+      while (index < lines.length) {
+        const current = lines[index]
+        const matched = /^\s*(\d+)[.)]\s+(.*)$/.exec(current)
+        if (matched) {
+          items.push({ num: matched[1], text: matched[2] })
+          index += 1
+          continue
+        }
+        if (!current.trim() && /^\s*\d+[.)]\s+/.test(lines[index + 1] ?? '')) {
+          index += 1
+          continue
+        }
+        break
       }
       blocks.push(
-        <ol key={`ol-${index}`} className="my-1.5 space-y-1 pl-5">
+        <ol key={`ol-${index}`} className="my-1.5 space-y-1 pl-5" style={{ listStyle: 'none' }}>
           {items.map((item, i) => (
-            <li key={i} className="list-decimal leading-relaxed">
-              {renderInline(item, `ol-${index}-${i}`)}
+            <li key={i} className="relative leading-relaxed">
+              <span className="num absolute -left-5 text-t3">{item.num}.</span>
+              {renderInline(item.text, `ol-${index}-${i}`)}
             </li>
           ))}
         </ol>

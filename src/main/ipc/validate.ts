@@ -1,6 +1,7 @@
 import { AppError } from '../errors'
 import type { AppSettings } from '@shared/types'
 import { ACCENT_KEYS, THEME_MODES } from '@shared/theme'
+import { isShortcutAction } from '@shared/shortcuts'
 
 export function assertSettingsPatch(payload: Record<string, unknown>): Partial<AppSettings> {
   const patch: Partial<AppSettings> = {}
@@ -49,8 +50,26 @@ export function assertSettingsPatch(payload: Record<string, unknown>): Partial<A
     }
     patch.sourceCacheDays = days
   }
+  if ('shortcuts' in payload) {
+    patch.shortcuts = normalizeShortcuts(payload.shortcuts)
+  }
 
   return patch
+}
+
+/** 快捷键只接受已知动作；空字符串表示禁用，超长或未知动作直接丢弃 */
+function normalizeShortcuts(raw: unknown): Record<string, string> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    throw new AppError('VALIDATION_FAILED', '快捷键配置格式不正确')
+  }
+  const result: Record<string, string> = {}
+  for (const [action, value] of Object.entries(raw as Record<string, unknown>)) {
+    if (!isShortcutAction(action)) continue
+    const combo = String(value ?? '').trim()
+    if (combo.length > 40) continue
+    result[action] = combo
+  }
+  return result
 }
 
 export interface WebdavPatchInput {

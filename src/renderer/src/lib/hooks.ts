@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { useShortcut } from './shortcuts'
 
 export function useDebounced<T>(value: T, delay = 200): T {
   const [debounced, setDebounced] = useState(value)
@@ -9,13 +10,8 @@ export function useDebounced<T>(value: T, delay = 200): T {
   return debounced
 }
 
-/** 是否是需要聚焦搜索框的组合键：Windows / Linux 用 Ctrl+F，macOS 用 ⌘F */
-export function isSearchHotkey(event: KeyboardEvent): boolean {
-  return (event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === 'f'
-}
-
 /**
- * 跨页面请求聚焦：概览等没有搜索框的页面按下 Ctrl+F 时，
+ * 跨页面请求聚焦：概览等没有搜索框的页面触发「聚焦搜索」时，
  * 先切到物料页，再由目标页 mount 后自行消费这个标记。
  */
 let pendingSearchFocus = false
@@ -30,28 +26,26 @@ function consumeSearchFocus(): boolean {
   return true
 }
 
+/**
+ * 搜索框落焦。键位来自用户配置（默认 Ctrl+F），
+ * 这里只订阅动作，不再硬编码按键。
+ */
 export function useSearchFocus(): React.RefObject<HTMLInputElement> {
   const ref = useRef<HTMLInputElement>(null)
 
-  useEffect(() => {
-    const focus = (): void => {
-      const input = ref.current
-      if (!input) return
-      input.focus()
-      input.select()
-    }
-
-    // 从别的页面按 Ctrl+F 跳过来的情况，挂载后直接落焦
-    if (consumeSearchFocus()) focus()
-
-    const onKey = (event: KeyboardEvent): void => {
-      if (!isSearchHotkey(event)) return
-      event.preventDefault()
-      focus()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+  const focus = useCallback((): void => {
+    const input = ref.current
+    if (!input) return
+    input.focus()
+    input.select()
   }, [])
+
+  useEffect(() => {
+    // 从别的页面跳过来的情况，挂载后直接落焦
+    if (consumeSearchFocus()) focus()
+  }, [focus])
+
+  useShortcut('search', focus)
 
   return ref
 }

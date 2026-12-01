@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { KIND_META, KIND_OPTIONS, type ItemKind } from '@shared/constants'
 import type { Component, Page } from '@shared/types'
 import { api, ApiError, type LocationNode } from '@renderer/lib/api'
+import { useShortcut } from '@renderer/lib/shortcuts'
 import {
   Button,
   Combobox,
@@ -166,7 +167,11 @@ export function ComponentForm({
   }
 
   const meta = KIND_META[form.kind]
-  const showSpecFields = form.kind === 'component' || form.kind === 'board' || form.kind === 'module'
+  /**
+   * 湿敏等级与 RoHS 对「拆封后仍会受潮」的品类都成立：元器件、开发板、模块、工具、余料。
+   * 这里必须与详情抽屉的判定保持一致，否则会出现「详情里有、编辑里改不了」。
+   */
+  const showSpecFields = form.kind !== 'hardware' && form.kind !== 'consumable'
   const unitOptions = meta.units.includes(form.unit)
     ? meta.units
     : [form.unit, ...meta.units].filter(Boolean)
@@ -238,6 +243,16 @@ export function ComponentForm({
   }
 
   const rohsLabel = useMemo(() => (form.rohs ? '符合 RoHS' : '不适用'), [form.rohs])
+
+  // Ctrl+S 保存（键位可在设置里改）
+  useShortcut(
+    'save_form',
+    () => {
+      if (mutation.isPending) return
+      submit()
+    },
+    open
+  )
 
   return (
     <Modal

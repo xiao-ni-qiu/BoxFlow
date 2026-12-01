@@ -13,30 +13,57 @@ const TABS: { key: TabKey; label: string }[] = [
   { key: 'generic', label: '通用 JSON' }
 ]
 
-/** 工具清单：与主进程注册的工具保持一致，写在这里是为了给用户可读的中文说明 */
+/**
+ * 工具清单：与主进程注册的工具保持一致，写在这里是为了给用户可读的中文说明。
+ * 新增工具时同步这份清单，否则设置页会与实际能力对不上（1.4.2 就漏过一次）。
+ */
 const TOOL_GROUPS: { title: string; items: { name: string; text: string }[] }[] = [
   {
-    title: '写入',
+    title: '库存操作',
     items: [
-      { name: 'add_stock', text: '入库，型号不存在会自动建档' },
-      { name: 'remove_stock', text: '出库，库存不足会拒绝' },
-      { name: 'set_stock', text: '盘点，把数量改成实际值' },
-      { name: 'bulk_add_stock', text: '批量入库，一次提交多条' },
+      { name: 'add_stock', text: '入库，型号不存在时自动建档' },
+      { name: 'bulk_add_stock', text: '批量入库，一次提交多条到货清单' },
+      { name: 'remove_stock', text: '出库，库存不足会拒绝并返回可用量' },
+      { name: 'set_stock', text: '盘点，把库存直接校正为实数' }
+    ]
+  },
+  {
+    title: '档案维护',
+    items: [
+      { name: 'update_component', text: '修改物料档案（含容差、湿敏等级、批次等）' },
+      { name: 'archive_component', text: '归档或恢复物料，不物理删除' },
+      { name: 'delete_component', text: '彻底删除物料及其流水（需二次确认）' },
       { name: 'add_supplier', text: '新建供应商' },
-      { name: 'update_component', text: '修改物料档案字段' },
-      { name: 'archive_component', text: '归档 / 恢复物料' }
+      { name: 'update_supplier', text: '修改供应商联系方式、账期等' },
+      { name: 'create_location', text: '新建库位，按父级自动拼编码' }
     ]
   },
   {
     title: '查询',
     items: [
-      { name: 'search_components', text: '按关键词、分类、位置检索' },
-      { name: 'get_component', text: '单个物料详情与最近流水' },
-      { name: 'list_low_stock', text: '低库存清单' },
-      { name: 'list_movements', text: '出入库流水' },
+      { name: 'search_components', text: '按关键词、大类、分类、厂商、位置检索' },
+      { name: 'get_component', text: '单个物料完整档案与最近流水' },
+      { name: 'list_low_stock', text: '低库存清单，可按大类过滤' },
+      { name: 'list_movements', text: '出入库流水，按型号或来源过滤' },
       { name: 'list_suppliers', text: '供应商列表' },
-      { name: 'list_locations', text: '库位编码表' },
-      { name: 'get_stats', text: '库存概览指标' }
+      { name: 'list_locations', text: '库位编码与层级' },
+      { name: 'get_stats', text: '库存概览，含各大类分解' },
+      { name: 'list_catalog', text: '大类、分类、单位、包装、流水类型等枚举字典' }
+    ]
+  },
+  {
+    title: 'BOM 与选型',
+    items: [
+      { name: 'check_bom', text: '逐行核对 BOM：齐套 / 缺料 / 无此料 / 待确认' },
+      { name: 'recommend_alternatives', text: '缺料替代建议，走已配置的模型' },
+      { name: 'get_component_sources', text: '立创商城价格、库存、商品图与数据手册' }
+    ]
+  },
+  {
+    title: '运行维护',
+    items: [
+      { name: 'cache_overview', text: '查看四类缓存占用' },
+      { name: 'clear_cache', text: '清理商城快照、手册、对话与日志缓存' }
     ]
   }
 ]
@@ -181,6 +208,10 @@ export function McpPanel() {
     () => (status && settings ? buildConfig(tab, status, settings.mcpToken) : ''),
     [tab, status, settings]
   )
+
+  // 清单与实际注册数量对不上时直接暴露出来，避免再出现「界面写 14、实际 23」
+  const listedTools = TOOL_GROUPS.reduce((sum, group) => sum + group.items.length, 0)
+  const listMismatch = Boolean(status && listedTools !== status.toolCount)
 
   if (!status || !settings) {
     return <p className="text-[12.5px] text-t3">加载中…</p>
@@ -345,6 +376,11 @@ export function McpPanel() {
         >
           <p className="text-[12.5px] text-t1">可用能力</p>
           <span className="text-[11.5px] text-t3">{status.toolCount} 个工具</span>
+          {listMismatch ? (
+            <span className="text-[11.5px]" style={{ color: 'var(--warn)' }}>
+              清单少列 {status.toolCount - listedTools} 个
+            </span>
+          ) : null}
           <span className="ml-auto text-[11.5px] text-t3">{showTools ? '收起' : '展开'}</span>
         </button>
 

@@ -1,16 +1,18 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
-import { Minus, Plus, Search, Trash2 } from 'lucide-react'
+import { CheckSquare, Minus, Plus, Search, Trash2 } from 'lucide-react'
 import type { Component, SortKey } from '@shared/types'
 import { KIND_META, type ItemKind } from '@shared/constants'
 import { api, ApiError } from '@renderer/lib/api'
 import { useDebounced, useSearchFocus } from '@renderer/lib/hooks'
+import { shortcutLabel, useShortcut } from '@renderer/lib/shortcuts'
 import { dash, formatDateTime, formatNumber, isLowStock } from '@renderer/lib/format'
 import { Button, EmptyState, IconButton, Modal, Select, useToast } from '@renderer/components/ui'
 import { PageHeader } from '@renderer/features/overview/OverviewPage'
 import { ExportMenu } from '@renderer/features/transfer/ExportMenu'
 import { ImportWizard } from '@renderer/features/transfer/ImportWizard'
+import { BatchBar } from './BatchActions'
 import { ComponentForm } from './ComponentForm'
 import { ComponentDrawer } from './ComponentDrawer'
 import { StockDialog } from './StockDialog'
@@ -25,6 +27,39 @@ const SORTS: { key: SortKey; label: string }[] = [
 const TH =
   'sticky top-0 z-[2] whitespace-nowrap bg-surface px-2 py-2.5 text-center text-[11px] font-normal tracking-[0.02em] text-t3'
 const TD = 'whitespace-nowrap px-2 text-center'
+
+/** 表格里的多选框：自绘方形，避免原生 checkbox 在不同缩放下大小不一 */
+function CheckBox({ checked, onChange }: { checked: boolean; onChange: () => void }) {
+  return (
+    <button
+      type="button"
+      role="checkbox"
+      aria-checked={checked}
+      onClick={(event) => {
+        event.stopPropagation()
+        onChange()
+      }}
+      className="inline-flex h-[15px] w-[15px] shrink-0 items-center justify-center rounded-[4px] border transition-colors duration-fast"
+      style={{
+        borderColor: checked ? 'var(--accent)' : 'var(--hair-strong)',
+        background: checked ? 'var(--accent)' : 'transparent'
+      }}
+    >
+      {checked ? (
+        <svg viewBox="0 0 12 12" width="9" height="9" aria-hidden>
+          <path
+            d="M2 6.2 4.6 8.8 10 3.4"
+            fill="none"
+            stroke="#fff"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      ) : null}
+    </button>
+  )
+}
 
 export function ComponentsPage({ kind }: { kind: ItemKind }) {
   const meta = KIND_META[kind]
@@ -45,6 +80,10 @@ export function ComponentsPage({ kind }: { kind: ItemKind }) {
   const [stockType, setStockType] = useState<'in' | 'out' | 'adjust'>('in')
   const [importOpen, setImportOpen] = useState(false)
   const [deleteTarget, setDeleteTarget] = useState<Component | null>(null)
+
+  // 多选：进入模式后点行是勾选而不是开详情
+  const [selectMode, setSelectMode] = useState(false)
+  const [checkedIds, setCheckedIds] = useState<string[]>([])
 
   const toast = useToast()
   const queryClient = useQueryClient()
@@ -100,6 +139,47 @@ export function ComponentsPage({ kind }: { kind: ItemKind }) {
   const pageCount = Math.max(1, Math.ceil(total / (data?.pageSize ?? 50)))
   const hasFilter = Boolean(debounced || manufacturer || category || lowStock)
 
+  const { data: settings } = useQuery({ queryKey: ['settings'], queryFn: () => api.settings.get() })
+  const searchKey = shortcutLabel(settings?.shortcuts, 'search')
+
+  const checkedItems = useMemo(
+    () => items.filter((item) => checkedIds.includes(item.id)),
+    [items, checkedIds]
+  )
+
+  // 翻页或换筛选后，已选条目多半不在视野内，直接清空避免误操作
+  useEffect(() => {
+    setCheckedIds([])
+  }, [debounced, manufacturer, category, lowStock, page, sort])
+
+  const toggleChecked = (id: string): void => {
+    setCheckedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]))
+  }
+
+  const allChecked = items.length > 0 && items.every((item) => checkedIds.includes(item.id))
+
+  const toggleAll = (): void => {
+    setCheckedIds(allChecked ? [] : items.map((item) => item.id))
+  }
+
+  const exitSelect = (): void => {
+    setSelectMode(false)
+    setCheckedIds([])
+  }
+
+  const openCreate = (): void => {
+    setEditing(null)
+    setFormOpen(true)
+  }
+
+  useShortcut('new_item', openCreate)
+  useShortcut('batch_select', () => {
+    setSelectMode((prev) => {
+      if (prev) setCheckedIds([])
+      return !prev
+    })
+  })
+
   const openStock = (component: Component, type: 'in' | 'out' | 'adjust'): void => {
     setStockTarget(component)
     setStockType(type)
@@ -128,13 +208,7 @@ export function ComponentsPage({ kind }: { kind: ItemKind }) {
           <div className="flex items-center gap-2">
             <Button onClick={() => setImportOpen(true)}>导入</Button>
             <ExportMenu entity="components" kind={kind} />
-            <Button
-              variant="primary"
-              onClick={() => {
-                setEditing(null)
-                setFormOpen(true)
-              }}
-            >
+            <Button variant="primary" onClick={openCreate}>
               新建{meta.noun}
             </Button>
           </div>
@@ -159,7 +233,7 @@ export function ComponentsPage({ kind }: { kind: ItemKind }) {
             className="field pl-8 pr-[54px]"
           />
           <kbd className="kbd pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2">
-            Ctrl F
+            {searchKey}
           </kbd>
         </div>
 
@@ -218,6 +292,31 @@ export function ComponentsPage({ kind }: { kind: ItemKind }) {
           仅看预警
         </button>
 
+        <button
+          type="button"
+          onClick={() => {
+            if (selectMode) exitSelect()
+            else setSelectMode(true)
+          }}
+          className={clsx(
+            'flex h-8 items-center gap-1.5 rounded-ctl border px-2.5 text-[12.5px] transition-colors duration-fast',
+            selectMode ? 'font-medium' : 'border-transparent text-t2 hover:bg-sunken hover:text-t1'
+          )}
+          style={
+            selectMode
+              ? {
+                  color: 'var(--accent)',
+                  borderColor: 'var(--accent)',
+                  background: 'var(--accent-soft)'
+                }
+              : undefined
+          }
+          title={`多选（${shortcutLabel(settings?.shortcuts, 'batch_select')}）`}
+        >
+          <CheckSquare size={13} strokeWidth={1.7} />
+          {selectMode ? '退出多选' : '多选'}
+        </button>
+
         <Select
           value={sort}
           onChange={(e) => setSort(e.target.value as SortKey)}
@@ -231,10 +330,22 @@ export function ComponentsPage({ kind }: { kind: ItemKind }) {
         </Select>
       </div>
 
+      {checkedItems.length > 0 ? (
+        <div className="px-7 pt-3">
+          <BatchBar
+            kind={kind}
+            items={checkedItems}
+            onClear={() => setCheckedIds([])}
+            onChanged={() => setCheckedIds([])}
+          />
+        </div>
+      ) : null}
+
       <div className="mt-4 flex min-h-0 flex-1 flex-col px-7">
         <div className="min-h-0 flex-1 overflow-auto rounded-card border border-hair bg-surface shadow-[0_1px_2px_rgba(20,20,19,0.04)]">
           <table className="w-full table-fixed border-collapse">
             <colgroup>
+              {selectMode ? <col style={{ width: 40 }} /> : null}
               <col style={{ width: 150 }} />
               <col style={{ width: 128 }} />
               <col style={{ width: 88 }} />
@@ -245,6 +356,13 @@ export function ComponentsPage({ kind }: { kind: ItemKind }) {
             </colgroup>
             <thead>
               <tr style={{ borderBottom: '1px solid var(--hair-strong)' }}>
+                {selectMode ? (
+                  <th className={clsx(TH, 'text-center')}>
+                    <span className="inline-flex items-center justify-center" title="全选本页">
+                      <CheckBox checked={allChecked} onChange={toggleAll} />
+                    </span>
+                  </th>
+                ) : null}
                 <th className={clsx(TH, 'text-center')}>{meta.specLabel}</th>
                 <th className={clsx(TH, 'text-center')}>{meta.makerLabel}</th>
                 <th className={clsx(TH, 'text-center')}>分类</th>
@@ -258,7 +376,7 @@ export function ComponentsPage({ kind }: { kind: ItemKind }) {
               {isLoading
                 ? Array.from({ length: 8 }).map((_, index) => (
                     <tr key={index} style={{ height: 48, borderBottom: '1px solid var(--hair)' }}>
-                      {Array.from({ length: 7 }).map((__, cell) => (
+                      {Array.from({ length: selectMode ? 8 : 7 }).map((__, cell) => (
                         <td key={cell} className="px-2 text-center">
                           {cell === 0 || cell === 1 || cell === 3 || cell === 5 ? (
                             <span className="mx-auto block h-2.5 w-3/4 rounded bg-sunken" />
@@ -270,18 +388,38 @@ export function ComponentsPage({ kind }: { kind: ItemKind }) {
                 : items.map((item) => {
                     const low = isLowStock(item.quantity, item.safetyStock)
                     const active = selected?.id === item.id
+                    const checked = checkedIds.includes(item.id)
                     return (
                       <tr
                         key={item.id}
-                        onClick={() => setSelected(item)}
+                        onClick={() => {
+                          if (selectMode) toggleChecked(item.id)
+                          else setSelected(item)
+                        }}
                         className="group cursor-pointer transition-colors duration-fast hover:bg-app"
                         style={{
                           height: 48,
                           borderBottom: '1px solid var(--hair)',
-                          background: active ? 'var(--accent-soft)' : undefined,
-                          boxShadow: active ? 'inset 2px 0 0 var(--accent)' : undefined
+                          background: checked
+                            ? 'var(--accent-soft)'
+                            : active
+                              ? 'var(--accent-soft)'
+                              : undefined,
+                          boxShadow: checked
+                            ? 'inset 2px 0 0 var(--accent)'
+                            : active
+                              ? 'inset 2px 0 0 var(--accent)'
+                              : undefined
                         }}
                       >
+                        {selectMode ? (
+                          <td className={clsx(TD, 'text-center')}>
+                            <CheckBox
+                              checked={checked}
+                              onChange={() => toggleChecked(item.id)}
+                            />
+                          </td>
+                        ) : null}
                         <td className={clsx(TD, 'text-center text-[12.5px] font-medium text-t1')}>
                           {item.partNumber}
                         </td>

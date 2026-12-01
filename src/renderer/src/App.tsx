@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import type { ItemKind } from '@shared/constants'
 import { normalizeAccent, normalizeTheme, type ThemeMode } from '@shared/theme'
-import { isSearchHotkey, requestSearchFocus } from '@renderer/lib/hooks'
+import { requestSearchFocus } from '@renderer/lib/hooks'
+import { installShortcutListener, useShortcut } from '@renderer/lib/shortcuts'
 import { api } from '@renderer/lib/api'
 import { Sidebar, type ViewKey } from './components/Sidebar'
 import { TitleBar } from './components/TitleBar'
@@ -14,6 +15,7 @@ import { LocationsPage } from './features/locations/LocationsPage'
 import { SettingsPage } from './features/settings/SettingsPage'
 import { AboutPage } from './features/about/AboutPage'
 import { AssistantPage } from './features/assistant/AssistantPage'
+import { assistantStore } from './features/assistant/store'
 import { BomPage } from './features/bom/BomPage'
 
 const TITLES: Record<ViewKey, string> = {
@@ -83,6 +85,11 @@ export function App() {
     document.documentElement.setAttribute('data-accent', normalizeAccent(settings?.accentColor))
   }, [settings?.accentColor])
 
+  // AI 流式事件在 App 层常驻订阅：助手页卸载后仍会累积到 store，切回来内容还在
+  useEffect(() => {
+    return api.ai.onEvent((event) => assistantStore.handleEvent(event))
+  }, [])
+
   // AI 通过 MCP 写入后，主进程会推一条消息过来，这里刷新受影响的列表
   useEffect(() => {
     const keys = ['components', 'movements', 'overview', 'suppliers', 'facets', 'locations', 'component-detail', 'component-movements', 'mcp-status']
@@ -96,18 +103,27 @@ export function App() {
 
   const kind = KIND_VIEWS[view]
 
-  // 有搜索框的页面自己会处理 Ctrl+F；其它页面（概览、流水、设置…）统一跳到物料页再落焦
-  const hasSearchBox = Boolean(kind) || view === 'suppliers'
+  // 全局快捷键：键盘只匹配一次，命中后按动作广播，具体页面自己订阅
   useEffect(() => {
-    const onKey = (event: KeyboardEvent): void => {
-      if (hasSearchBox || !isSearchHotkey(event)) return
-      event.preventDefault()
-      requestSearchFocus()
-      setView('components')
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [hasSearchBox])
+    return installShortcutListener(() => settings?.shortcuts)
+  }, [settings?.shortcuts])
+
+  // 有搜索框的页面自己会处理「聚焦搜索」；其它页面（概览、流水、设置…）统一跳到物料页再落焦
+  const hasSearchBox = Boolean(kind) || view === 'suppliers'
+  useShortcut('search', () => {
+    if (hasSearchBox) return
+    requestSearchFocus()
+    setView('components')
+  })
+
+  useShortcut('refresh', () => {
+    void queryClient.invalidateQueries()
+  })
+  useShortcut('go_overview', () => setView('overview'))
+  useShortcut('go_components', () => setView('components'))
+  useShortcut('go_bom', () => setView('bom'))
+  useShortcut('go_assistant', () => setView('assistant'))
+  useShortcut('go_settings', () => setView('settings'))
 
   return (
     <div className="flex h-full flex-col">

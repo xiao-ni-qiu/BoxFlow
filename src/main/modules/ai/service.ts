@@ -228,6 +228,12 @@ export function send(payload: AiSendPayload, window: BrowserWindow | null): Send
 
   const history = conversationsRepo.messages(conversation.id)
 
+  // 会话通常先建后发，标题还是占位值；第一条消息到了就补成摘要，历史列表才不会全是「新对话」
+  if (conversation.title === '新对话') {
+    const summary = (text || '报表核对').replace(/\s+/g, ' ').slice(0, 24)
+    if (summary) conversationsRepo.touch(conversation.id, summary)
+  }
+
   const userMessage = conversationsRepo.append({
     conversationId: conversation.id,
     role: 'user',

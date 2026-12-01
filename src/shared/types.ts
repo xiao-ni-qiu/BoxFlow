@@ -155,4 +155,9 @@ export interface AppSettings {
   sourceAutoLookup: boolean
   /** 检索结果缓存天数，到期后下次打开详情会重新拉取 */
   sourceCacheDays: number
+  /**
+   * 快捷键覆盖项：只存与默认值不同的动作，键名为 ShortcutAction。
+   * 空字符串表示用户主动禁用了该动作。
+   */
+  shortcuts: Record<string, string>
 }

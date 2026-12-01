@@ -29,7 +29,8 @@ function defaults(): AppSettings {
     accentColor: 'indigo',
     sourceEnabled: true,
     sourceAutoLookup: true,
-    sourceCacheDays: 7
+    sourceCacheDays: 7,
+    shortcuts: {}
   }
 }
 
