@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, FolderOpen, Type } from 'lucide-react'
 import clsx from 'clsx'
@@ -79,35 +79,108 @@ export function SettingsPage() {
   const [backupPath, setBackupPath] = useState<string | null>(null)
   const [activeSection, setActiveSection] = useState<string>(SECTIONS[0].id)
   const scrollRef = useRef<HTMLDivElement>(null)
+  const contentRef = useRef<HTMLDivElement>(null)
+  const activeRef = useRef<string>(SECTIONS[0].id)
+  /** 点目录触发的平滑滚动期间把高亮锁在点击项上，避免途经的分区抢走选中态 */
+  const jumpLockRef = useRef<string | null>(null)
+  const jumpTimerRef = useRef<number | null>(null)
   const toast = useToast()
   const queryClient = useQueryClient()
 
-  // 目录高亮：以滚动容器为根，取第一条进入视口上半部分的卡片
+  const applyActive = useCallback((id: string): void => {
+    if (activeRef.current === id) return
+    activeRef.current = id
+    setActiveSection(id)
+  }, [])
+
+  /**
+   * 高亮判定：以「分区顶部越过容器顶下方的判定线」为准，取最后一个越线的分区。
+   * 只看滚动位置，不看交叉批次的先后，避免相邻两节同时可见时判错。
+   */
+  const measureActive = useCallback(
+    (force = false): void => {
+      const root = scrollRef.current
+      if (!root) return
+      if (!force && jumpLockRef.current) return
+      const line = root.getBoundingClientRect().top + 28
+      let next: string = SECTIONS[0].id
+      for (const section of SECTIONS) {
+        const element = document.getElementById(section.id)
+        if (!element) break
+        if (element.getBoundingClientRect().top > line) break
+        next = section.id
+      }
+      // 滚到底时最后几节可能永远够不到判定线，直接归给最后一个分区
+      if (root.scrollTop + root.clientHeight >= root.scrollHeight - 2) {
+        next = SECTIONS[SECTIONS.length - 1].id
+      }
+      applyActive(next)
+    },
+    [applyActive]
+  )
+
   useEffect(() => {
     const root = scrollRef.current
     if (!root) return undefined
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const visible = entries
-          .filter((entry) => entry.isIntersecting)
-          .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)
-        if (visible[0]) setActiveSection(visible[0].target.id)
-      },
-      { root, rootMargin: '0px 0px -62% 0px', threshold: 0 }
-    )
-    for (const section of SECTIONS) {
-      const element = document.getElementById(section.id)
-      if (element) observer.observe(element)
+
+    // scroll 事件本身就按帧派发，直接量位置即可；不用 rAF 兜一层，
+    // 否则窗口失焦时 rAF 被节流，高亮会停在旧位置。
+    const onScroll = (): void => measureActive()
+
+    /** 滚动停下（或兜底超时）后解锁，并按「有没有真的到达点击项」校正高亮 */
+    const settle = (): void => {
+      if (jumpTimerRef.current !== null) {
+        window.clearTimeout(jumpTimerRef.current)
+        jumpTimerRef.current = null
+      }
+      const target = jumpLockRef.current
+      jumpLockRef.current = null
+      const targetElement = target ? document.getElementById(target) : null
+      if (target && targetElement) {
+        const line = root.getBoundingClientRect().top + 36
+        if (targetElement.getBoundingClientRect().top <= line) {
+          applyActive(target)
+          return
+        }
+      }
+      measureActive(true)
     }
-    return () => observer.disconnect()
-    // settings 到位前页面是加载态，卡片还没挂载，必须等数据到了再观察
-  }, [settings])
+
+    root.addEventListener('scroll', onScroll, { passive: true })
+    root.addEventListener('scrollend', settle)
+    // 面板异步加载 / 窗口缩放会改变内容高度，位置变了要重算一次
+    const resize = new ResizeObserver(() => measureActive())
+    resize.observe(root)
+    if (contentRef.current) resize.observe(contentRef.current)
+    measureActive(true)
+
+    return () => {
+      if (jumpTimerRef.current !== null) window.clearTimeout(jumpTimerRef.current)
+      root.removeEventListener('scroll', onScroll)
+      root.removeEventListener('scrollend', settle)
+      resize.disconnect()
+    }
+    // settings 到位前页面是加载态，卡片还没挂载，必须等数据到了再算
+  }, [settings, applyActive, measureActive])
 
   const jump = (id: string): void => {
     const element = document.getElementById(id)
     if (!element) return
+    // 立刻锁定点击项，平滑滚动途中不再跟随
+    applyActive(id)
+    jumpLockRef.current = id
+    if (jumpTimerRef.current !== null) window.clearTimeout(jumpTimerRef.current)
     element.scrollIntoView({ behavior: 'smooth', block: 'start' })
-    setActiveSection(id)
+    // scrollend 不一定每次都来（无位移时没有），留个兜底
+    jumpTimerRef.current = window.setTimeout(() => {
+      jumpTimerRef.current = null
+      const root = scrollRef.current
+      jumpLockRef.current = null
+      if (!root) return
+      const line = root.getBoundingClientRect().top + 36
+      if (element.getBoundingClientRect().top <= line) applyActive(id)
+      else measureActive(true)
+    }, 700)
   }
 
   const patch = useMutation({
@@ -174,7 +247,7 @@ export function SettingsPage() {
       <div ref={scrollRef} className="min-w-0 flex-1 overflow-auto">
         <PageHeader title="设置" meta="所有数据都保存在本机，不上传任何服务器" centered />
 
-        <div className="mx-auto grid w-full max-w-[880px] gap-3 px-7 pb-10 pt-5">
+        <div ref={contentRef} className="mx-auto grid w-full max-w-[880px] gap-3 px-7 pb-10 pt-5">
           <Card
             id="storage"
             title="数据存储"

@@ -16,7 +16,7 @@ import clsx from 'clsx'
 import type { AiConversation, AiToolTrace, ParsedReport } from '@shared/ai'
 import { api, ApiError } from '@renderer/lib/api'
 import { consumePageIntent } from '@renderer/lib/hooks'
-import { shortcutLabel, useShortcut } from '@renderer/lib/shortcuts'
+import { useShortcut } from '@renderer/lib/shortcuts'
 import { Button, IconButton, useToast } from '@renderer/components/ui'
 import { Markdown } from './Markdown'
 import { assistantStore, useAssistantState } from './store'
@@ -103,7 +103,6 @@ function HistoryRail({
   conversations,
   activeId,
   runningId,
-  newKey,
   onOpen,
   onNew,
   onRemove
@@ -111,7 +110,6 @@ function HistoryRail({
   conversations: AiConversation[]
   activeId: string | null
   runningId: string | null
-  newKey: string
   onOpen: (id: string) => void
   onNew: () => void
   onRemove: (id: string) => void
@@ -121,24 +119,17 @@ function HistoryRail({
       className="flex w-[212px] shrink-0 flex-col"
       style={{ borderRight: '1px solid var(--hair)', background: 'var(--bg-panel)' }}
     >
-      <div className="px-3 pb-2 pt-3">
-        <button
-          type="button"
-          onClick={onNew}
-          className="flex w-full items-center gap-2 rounded-ctl px-2.5 py-[7px] text-[12.5px] font-medium transition-opacity duration-fast hover:opacity-90"
-          style={{ background: 'var(--accent)', color: '#fff' }}
-        >
-          <MessageSquarePlus size={14} strokeWidth={1.8} className="shrink-0" />
-          <span>新建对话</span>
-          <span className="mono ml-auto shrink-0 text-[10px] font-normal" style={{ opacity: 0.75 }}>
-            {newKey}
-          </span>
-        </button>
-      </div>
-
-      <div className="flex items-center gap-2 px-3 pb-1.5">
+      <div className="flex items-center gap-2 px-3 pb-1.5 pt-3">
         <p className="text-[11px] uppercase tracking-wide text-t3">历史对话</p>
         <span className="text-[11px] text-t3">{conversations.length}</span>
+        <IconButton
+          label="新建对话"
+          className="ml-auto !h-6 !w-6"
+          style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}
+          onClick={onNew}
+        >
+          <MessageSquarePlus size={13} strokeWidth={1.9} />
+        </IconButton>
       </div>
       <div className="min-h-0 flex-1 overflow-auto px-2 pb-3">
         {conversations.length === 0 ? (
@@ -206,7 +197,6 @@ function HistoryRail({
 export function AssistantPage({ onOpenSettings }: { onOpenSettings: () => void }) {
   const toast = useToast()
   const { data: config } = useQuery({ queryKey: ['ai-config'], queryFn: () => api.ai.config() })
-  const { data: settings } = useQuery({ queryKey: ['settings'], queryFn: () => api.settings.get() })
   const state = useAssistantState()
 
   const [input, setInput] = useState('')
@@ -324,7 +314,6 @@ export function AssistantPage({ onOpenSettings }: { onOpenSettings: () => void }
         conversations={state.conversations}
         activeId={activeId}
         runningId={state.runConversationId}
-        newKey={shortcutLabel(settings?.shortcuts, 'ai_new')}
         onOpen={(id) => void assistantStore.openConversation(id)}
         onNew={() => void newChat()}
         onRemove={(id) => void remove(id)}

@@ -2,6 +2,15 @@
 
 本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)，格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [1.4.5] - 2026-12-05
+
+细节修复版：两处交互打磨，不涉及数据与接口变更。
+
+### 修复
+
+- **设置页目录会「多跳一格」**：点左侧目录跳到某个分区后，高亮经常落在相邻的上一节或下一节上；滚到页面底部时「危险操作」永远高亮不到。原因是原来的判定用 `IntersectionObserver` 观察「进入视口上 38% 的卡片」，回调只带回状态发生变化的卡片，平滑滚动途经的分区会不断覆盖选中项，最后停在哪一节取决于动画帧的先后；另外最后几节根本滚不到判定线。现在改为按滚动位置直接计算——取「顶部已越过容器判定线的最后一个分区」，滚到底时直接归给最后一节；点击目录时先把高亮锁在点击项上，等滚动停止（`scrollend`，另有 700ms 兜底）再按实际位置校正，不再跟随途经的分区跳动。
+- **AI 助手的新建对话按钮占了一整行**：历史栏顶部的全宽实心按钮改成标题行右侧的 24×24 图标按钮（浅主色底 + 主色图标），不再显示文字与快捷键提示，历史列表因此多出一行的空间。
+
 ## [1.4.4] - 2026-12-05
 
 缺陷修复版：把 1.4.3 里三处「看着能用、实际不好用」的地方改掉，不新增功能模块。
@@ -276,6 +285,7 @@
 - MCP 服务仅绑定回环地址，强制 Bearer 令牌校验，令牌可在设置页重置。
 - 渲染进程开启 `contextIsolation`、关闭 `nodeIntegration`，仅通过 preload 白名单通信。
 
+[1.4.5]: https://github.com/xiao-ni-qiu/BoxFlow/releases/tag/v1.4.5
 [1.4.4]: https://github.com/xiao-ni-qiu/BoxFlow/releases/tag/v1.4.4
 [1.4.3]: https://github.com/xiao-ni-qiu/BoxFlow/releases/tag/v1.4.3
 [1.4.2]: https://github.com/xiao-ni-qiu/BoxFlow/releases/tag/v1.4.2
