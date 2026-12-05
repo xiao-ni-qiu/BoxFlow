@@ -52,7 +52,7 @@ export function clearPageIntent(): void {
  * 搜索框落焦。键位来自用户配置（默认 Ctrl+F），
  * 这里只订阅动作，不再硬编码按键。
  */
-export function useSearchFocus(): React.RefObject<HTMLInputElement> {
+export function useSearchFocus(): React.RefObject<HTMLInputElement | null> {
   const ref = useRef<HTMLInputElement>(null)
 
   const focus = useCallback((): void => {
