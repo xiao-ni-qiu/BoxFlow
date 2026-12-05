@@ -258,6 +258,10 @@ export function registerIpcHandlers(getWindow: () => BrowserWindow | null): void
     if (result.canceled || !result.filePaths.length) return null
     return bomService.parse(result.filePaths[0])
   })
+  handle(IPC.bomParseText, (p) => {
+    const text = String(asObject(p).text ?? '')
+    return bomService.parseText(text)
+  })
   handle(IPC.bomCheck, (p) => {
     const { filePath, mapping } = asObject(p) as {
       filePath?: string
@@ -266,6 +270,17 @@ export function registerIpcHandlers(getWindow: () => BrowserWindow | null): void
     if (!filePath) throw new AppError('VALIDATION_FAILED', '还没有选择 BOM 文件')
     const source = mapping ?? {}
     return bomService.check(filePath, {
+      partNumber: String(source.partNumber ?? ''),
+      quantity: String(source.quantity ?? ''),
+      manufacturer: String(source.manufacturer ?? ''),
+      package: String(source.package ?? ''),
+      reference: String(source.reference ?? '')
+    })
+  })
+  handle(IPC.bomCheckText, (p) => {
+    const raw = asObject(p)
+    const source = asObject(raw.mapping ?? {})
+    return bomService.checkText(String(raw.text ?? ''), {
       partNumber: String(source.partNumber ?? ''),
       quantity: String(source.quantity ?? ''),
       manufacturer: String(source.manufacturer ?? ''),

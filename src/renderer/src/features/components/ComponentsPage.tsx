@@ -5,7 +5,7 @@ import { CheckSquare, Minus, Plus, Search, Trash2 } from 'lucide-react'
 import type { Component, SortKey } from '@shared/types'
 import { KIND_META, type ItemKind } from '@shared/constants'
 import { api, ApiError } from '@renderer/lib/api'
-import { useDebounced, useSearchFocus } from '@renderer/lib/hooks'
+import { useDebounced, consumePageIntent, useSearchFocus } from '@renderer/lib/hooks'
 import { shortcutLabel, useShortcut } from '@renderer/lib/shortcuts'
 import { dash, formatDateTime, formatNumber, isLowStock } from '@renderer/lib/format'
 import { Button, EmptyState, IconButton, Modal, Select, useToast } from '@renderer/components/ui'
@@ -168,9 +168,25 @@ export function ComponentsPage({ kind }: { kind: ItemKind }) {
   }
 
   const openCreate = (): void => {
+    // 表单已打开时再按 Ctrl+N 不能把正在填的内容顶掉
+    if (formOpen || stockTarget || deleteTarget || importOpen) return
     setEditing(null)
     setFormOpen(true)
   }
+
+  // 从别的页面按「新建物料 / 切换多选」跳过来时，挂载后立刻执行（页面按 view 重挂载）
+  useEffect(() => {
+    if (consumePageIntent('new_item')) {
+      setEditing(null)
+      setFormOpen(true)
+      return
+    }
+    if (consumePageIntent('batch_select')) {
+      setSelectMode(true)
+      setCheckedIds([])
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   useShortcut('new_item', openCreate)
   useShortcut('batch_select', () => {

@@ -55,50 +55,57 @@ export const SHORTCUT_DEFS: ShortcutDef[] = [
     action: 'go_overview',
     label: '跳到概览',
     group: '页面跳转',
-    hint: '',
-    default: 'Ctrl+1'
+    hint: '任何页面都能按，输入框里也生效',
+    default: 'Ctrl+1',
+    allowInInput: true
   },
   {
     action: 'go_components',
     label: '跳到电子元器件',
     group: '页面跳转',
-    hint: '',
-    default: 'Ctrl+2'
+    hint: '任何页面都能按，输入框里也生效',
+    default: 'Ctrl+2',
+    allowInInput: true
   },
   {
     action: 'go_bom',
     label: '跳到 BOM 核验',
     group: '页面跳转',
-    hint: '',
-    default: 'Ctrl+3'
+    hint: '任何页面都能按，输入框里也生效',
+    default: 'Ctrl+3',
+    allowInInput: true
   },
   {
     action: 'go_assistant',
     label: '跳到 AI 助手',
     group: '页面跳转',
-    hint: '',
-    default: 'Ctrl+4'
+    hint: '任何页面都能按，输入框里也生效',
+    default: 'Ctrl+4',
+    allowInInput: true
   },
   {
     action: 'go_settings',
     label: '跳到设置',
     group: '页面跳转',
-    hint: '',
-    default: 'Ctrl+,'
+    hint: '任何页面都能按，输入框里也生效',
+    default: 'Ctrl+,',
+    allowInInput: true
   },
   {
     action: 'new_item',
     label: '新建物料',
     group: '物料',
-    hint: '在物料列表页直接打开新建表单',
-    default: 'Ctrl+N'
+    hint: '不在物料页会先跳过去再打开表单',
+    default: 'Ctrl+N',
+    allowInInput: true
   },
   {
     action: 'batch_select',
     label: '切换多选',
     group: '物料',
-    hint: '进入或退出批量选择模式',
-    default: 'Ctrl+Shift+M'
+    hint: '不在物料页会先跳过去再进入多选',
+    default: 'Ctrl+Shift+M',
+    allowInInput: true
   },
   {
     action: 'save_form',
@@ -112,8 +119,9 @@ export const SHORTCUT_DEFS: ShortcutDef[] = [
     action: 'ai_new',
     label: '新建对话',
     group: 'AI 助手',
-    hint: '在 AI 助手页开一个新会话',
-    default: 'Ctrl+Shift+N'
+    hint: '不在 AI 助手页会先跳过去再开新会话',
+    default: 'Ctrl+Shift+N',
+    allowInInput: true
   }
 ]
 

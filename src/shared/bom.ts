@@ -10,7 +10,8 @@ export interface BomMapping {
 }
 
 export interface BomSheetPreview {
-  filePath: string
+  /** 上传文件时有值；粘贴文本解析出来的为 null */
+  filePath: string | null
   fileName: string
   headers: string[]
   /** 预览前若干行，界面上给用户确认列对不对 */

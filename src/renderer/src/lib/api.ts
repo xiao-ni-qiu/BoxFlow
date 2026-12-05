@@ -239,8 +239,11 @@ export const api = {
   },
   bom: {
     pickFile: () => call<BomSheetPreview | null>(IPC.bomPickFile),
+    parseText: (text: string) => call<BomSheetPreview>(IPC.bomParseText, { text }),
     check: (filePath: string, mapping: BomMapping) =>
       call<BomCheckResult>(IPC.bomCheck, { filePath, mapping }),
+    checkText: (text: string, mapping: BomMapping) =>
+      call<BomCheckResult>(IPC.bomCheckText, { text, mapping }),
     recommend: (lines: BomRecommendPayload['lines']) =>
       call<BomRecommendResult>(IPC.bomRecommend, { lines })
   },

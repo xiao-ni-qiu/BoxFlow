@@ -2,9 +2,10 @@ import { useEffect, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import type { ItemKind } from '@shared/constants'
 import { normalizeAccent, normalizeTheme, type ThemeMode } from '@shared/theme'
-import { requestSearchFocus } from '@renderer/lib/hooks'
+import { requestPageIntent, requestSearchFocus } from '@renderer/lib/hooks'
 import { installShortcutListener, useShortcut } from '@renderer/lib/shortcuts'
 import { api } from '@renderer/lib/api'
+import { useToast } from '@renderer/components/ui'
 import { Sidebar, type ViewKey } from './components/Sidebar'
 import { TitleBar } from './components/TitleBar'
 import { OverviewPage } from './features/overview/OverviewPage'
@@ -57,6 +58,7 @@ function initialView(): ViewKey {
 export function App() {
   const [view, setView] = useState<ViewKey>(initialView)
   const queryClient = useQueryClient()
+  const toast = useToast()
 
   // 界面字体跟随设置切换（默认 MiSans，可换回系统字体）
   const { data: settings } = useQuery({ queryKey: ['settings'], queryFn: () => api.settings.get() })
@@ -118,12 +120,30 @@ export function App() {
 
   useShortcut('refresh', () => {
     void queryClient.invalidateQueries()
+    toast.push('已刷新当前页数据')
   })
   useShortcut('go_overview', () => setView('overview'))
   useShortcut('go_components', () => setView('components'))
   useShortcut('go_bom', () => setView('bom'))
   useShortcut('go_assistant', () => setView('assistant'))
   useShortcut('go_settings', () => setView('settings'))
+
+  // 页面级动作在没有对应界面时由这里兜底：先切页，再留一条意图给目标页消费
+  useShortcut('new_item', () => {
+    if (kind) return
+    requestPageIntent('new_item')
+    setView('components')
+  })
+  useShortcut('batch_select', () => {
+    if (kind) return
+    requestPageIntent('batch_select')
+    setView('components')
+  })
+  useShortcut('ai_new', () => {
+    if (view === 'assistant') return
+    requestPageIntent('ai_new')
+    setView('assistant')
+  })
 
   return (
     <div className="flex h-full flex-col">

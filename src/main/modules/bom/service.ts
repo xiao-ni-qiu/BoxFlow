@@ -90,6 +90,124 @@ function guessMapping(headers: string[]): BomMapping {
   return mapping
 }
 
+/* ------------------------------ 粘贴文本解析 ------------------------------ */
+
+/**
+ * 直接粘贴的 BOM：从 Excel / 网页复制过来的内容通常是制表符或逗号分隔，
+ * 也见过用空格对齐的纯文本。这里把三种都收敛成同一份 headers + rows，
+ * 后面的列映射、打分、合并逻辑全部复用文件入口那一套。
+ */
+const MAX_PASTED_CHARS = 400_000
+
+function splitCsv(line: string, delimiter: string): string[] {
+  const cells: string[] = []
+  let current = ''
+  let quoted = false
+  for (let index = 0; index < line.length; index += 1) {
+    const char = line[index]
+    if (quoted) {
+      if (char === '"') {
+        if (line[index + 1] === '"') {
+          current += '"'
+          index += 1
+        } else {
+          quoted = false
+        }
+      } else {
+        current += char
+      }
+      continue
+    }
+    if (char === '"') {
+      quoted = true
+    } else if (char === delimiter) {
+      cells.push(current.trim())
+      current = ''
+    } else {
+      current += char
+    }
+  }
+  cells.push(current.trim())
+  return cells
+}
+
+/** 检测分隔符：整段多数行都含同一个符号才算数，否则当空格对齐处理 */
+function detectDelimiter(lines: string[]): string | null {
+  const sample = lines.slice(0, 30)
+  if (!sample.length) return null
+  const threshold = Math.max(2, Math.ceil(sample.length * 0.6))
+  for (const candidate of ['\t', ',', ';']) {
+    if (sample.filter((line) => line.includes(candidate)).length >= threshold) return candidate
+  }
+  return null
+}
+
+/** 空格对齐：优先按 2 个以上空白切，切不出多列再退回单个空格 */
+function splitWhitespace(line: string): string[] {
+  const wide = line.trim().split(/\s{2,}|\t+/)
+  if (wide.length > 1) return wide
+  return line.trim().split(/\s+/)
+}
+
+function defaultHeaders(width: number): string[] {
+  if (width <= 1) return ['型号']
+  if (width === 2) return ['型号', '数量']
+  return ['型号', '数量', ...Array.from({ length: width - 2 }, (_, index) => `列${index + 3}`)]
+}
+
+/** 表头不能重名，否则映射下拉里选不准 */
+function uniqueHeaders(headers: string[]): string[] {
+  const seen = new Map<string, number>()
+  return headers.map((header, index) => {
+    const base = header.trim() || `列${index + 1}`
+    const used = seen.get(base) ?? 0
+    seen.set(base, used + 1)
+    return used ? `${base} (${used + 1})` : base
+  })
+}
+
+function looksLikeHeader(cells: string[]): boolean {
+  if (guessMapping(cells).partNumber) return true
+  return cells.some((cell) => /型号|料号|物料|数量|用量|位号|封装|厂商|品牌|part|qty|mpn|ref/i.test(cell))
+}
+
+interface ParsedText {
+  headers: string[]
+  rows: { row: number; cells: string[] }[]
+}
+
+function parsePastedText(text: string): ParsedText {
+  const normalized = text.replace(/\r\n?/g, '\n').replace(/\u00a0/g, ' ')
+  if (normalized.length > MAX_PASTED_CHARS) {
+    throw new AppError('VALIDATION_FAILED', '粘贴的内容太长了，建议改用上传表格')
+  }
+  const entries = normalized
+    .split('\n')
+    .map((line, index) => ({ line: line.trim(), index }))
+    .filter((entry) => entry.line.length > 0)
+  if (!entries.length) throw new AppError('VALIDATION_FAILED', '粘贴框里还没有内容')
+
+  const delimiter = detectDelimiter(entries.map((entry) => entry.line))
+  const matrix = entries.map((entry) =>
+    delimiter ? splitCsv(entry.line, delimiter) : splitWhitespace(entry.line)
+  )
+  const width = matrix.reduce((max, cells) => Math.max(max, cells.length), 0)
+  if (!width) throw new AppError('VALIDATION_FAILED', '没有从粘贴内容里识别出列')
+
+  const hasHeader = looksLikeHeader(matrix[0])
+  const headers = uniqueHeaders(hasHeader ? matrix[0] : defaultHeaders(width))
+  const bodyStart = hasHeader ? 1 : 0
+  const rows = matrix.slice(bodyStart).map((cells, offset) => ({
+    row: (entries[bodyStart + offset]?.index ?? bodyStart + offset) + 1,
+    cells: Array.from({ length: width }, (_, index) => cells[index] ?? '')
+  }))
+
+  // 整行都在但型号列为空的行没有意义，提前剔掉，避免界面上显示一堆空行
+  const usable = rows.filter((row) => row.cells.some((cell) => cell.length > 0))
+  if (!usable.length) throw new AppError('VALIDATION_FAILED', '粘进来的只有表头，没有数据行')
+  return { headers, rows: usable }
+}
+
 /* ------------------------------ 匹配打分 ------------------------------ */
 
 function normalizePart(value: string): string {
@@ -430,12 +548,36 @@ export const bomService = {
     }
   },
 
+  /**
+   * 粘贴文本入口：不落盘、不弹框，直接把粘贴的表格当 BOM 用。
+   * 与文件入口共用列识别与打分逻辑，只是数据来源不同。
+   */
+  parseText(text: string): BomSheetPreview {
+    const parsed = parsePastedText(String(text ?? ''))
+    return {
+      filePath: null,
+      fileName: '粘贴的 BOM',
+      headers: parsed.headers,
+      rows: parsed.rows.slice(0, MAX_PREVIEW_ROWS),
+      totalRows: parsed.rows.length,
+      guess: guessMapping(parsed.headers)
+    }
+  },
+
   async check(filePath: string, mapping: BomMapping): Promise<BomCheckResult> {
     if (!mapping.partNumber) throw new AppError('VALIDATION_FAILED', '请先指定哪一列是型号')
     const parsed = await parseSheet(filePath)
     const rawLines = readLines(parsed.rows, parsed.headers, mapping)
     if (!rawLines.length) throw new AppError('VALIDATION_FAILED', '按当前列映射没有读到任何型号')
     return evaluateAll(rawLines, basename(filePath))
+  },
+
+  checkText(text: string, mapping: BomMapping): BomCheckResult {
+    if (!mapping.partNumber) throw new AppError('VALIDATION_FAILED', '请先指定哪一列是型号')
+    const parsed = parsePastedText(String(text ?? ''))
+    const rawLines = readLines(parsed.rows, parsed.headers, mapping)
+    if (!rawLines.length) throw new AppError('VALIDATION_FAILED', '按当前列映射没有读到任何型号')
+    return evaluateAll(rawLines, '粘贴的 BOM')
   },
 
   /**

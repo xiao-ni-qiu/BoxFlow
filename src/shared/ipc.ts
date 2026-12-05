@@ -71,7 +71,9 @@ export const IPC = {
   cacheClear: 'cache:clear',
 
   bomPickFile: 'bom:pickFile',
+  bomParseText: 'bom:parseText',
   bomCheck: 'bom:check',
+  bomCheckText: 'bom:checkText',
   bomRecommend: 'bom:recommend',
 
   webdavStatus: 'webdav:status',

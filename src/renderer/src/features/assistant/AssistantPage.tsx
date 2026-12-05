@@ -5,7 +5,6 @@ import {
   Check,
   FileSpreadsheet,
   MessageSquarePlus,
-  Plus,
   Settings2,
   Sparkles,
   Square,
@@ -16,7 +15,8 @@ import {
 import clsx from 'clsx'
 import type { AiConversation, AiToolTrace, ParsedReport } from '@shared/ai'
 import { api, ApiError } from '@renderer/lib/api'
-import { useShortcut } from '@renderer/lib/shortcuts'
+import { consumePageIntent } from '@renderer/lib/hooks'
+import { shortcutLabel, useShortcut } from '@renderer/lib/shortcuts'
 import { Button, IconButton, useToast } from '@renderer/components/ui'
 import { Markdown } from './Markdown'
 import { assistantStore, useAssistantState } from './store'
@@ -103,6 +103,7 @@ function HistoryRail({
   conversations,
   activeId,
   runningId,
+  newKey,
   onOpen,
   onNew,
   onRemove
@@ -110,6 +111,7 @@ function HistoryRail({
   conversations: AiConversation[]
   activeId: string | null
   runningId: string | null
+  newKey: string
   onOpen: (id: string) => void
   onNew: () => void
   onRemove: (id: string) => void
@@ -119,12 +121,24 @@ function HistoryRail({
       className="flex w-[212px] shrink-0 flex-col"
       style={{ borderRight: '1px solid var(--hair)', background: 'var(--bg-panel)' }}
     >
-      <div className="flex items-center gap-2 px-3 pb-2 pt-3">
-        <p className="text-[12px] font-medium text-t2">历史对话</p>
+      <div className="px-3 pb-2 pt-3">
+        <button
+          type="button"
+          onClick={onNew}
+          className="flex w-full items-center gap-2 rounded-ctl px-2.5 py-[7px] text-[12.5px] font-medium transition-opacity duration-fast hover:opacity-90"
+          style={{ background: 'var(--accent)', color: '#fff' }}
+        >
+          <MessageSquarePlus size={14} strokeWidth={1.8} className="shrink-0" />
+          <span>新建对话</span>
+          <span className="mono ml-auto shrink-0 text-[10px] font-normal" style={{ opacity: 0.75 }}>
+            {newKey}
+          </span>
+        </button>
+      </div>
+
+      <div className="flex items-center gap-2 px-3 pb-1.5">
+        <p className="text-[11px] uppercase tracking-wide text-t3">历史对话</p>
         <span className="text-[11px] text-t3">{conversations.length}</span>
-        <IconButton label="新建对话" className="ml-auto !h-6 !w-6" onClick={onNew}>
-          <MessageSquarePlus size={13} strokeWidth={1.7} />
-        </IconButton>
       </div>
       <div className="min-h-0 flex-1 overflow-auto px-2 pb-3">
         {conversations.length === 0 ? (
@@ -192,6 +206,7 @@ function HistoryRail({
 export function AssistantPage({ onOpenSettings }: { onOpenSettings: () => void }) {
   const toast = useToast()
   const { data: config } = useQuery({ queryKey: ['ai-config'], queryFn: () => api.ai.config() })
+  const { data: settings } = useQuery({ queryKey: ['settings'], queryFn: () => api.settings.get() })
   const state = useAssistantState()
 
   const [input, setInput] = useState('')
@@ -289,6 +304,14 @@ export function AssistantPage({ onOpenSettings }: { onOpenSettings: () => void }
 
   useShortcut('ai_new', () => void newChat())
 
+  // 从别的页面按「新建对话」跳过来时，挂载后直接开一个新会话
+  useEffect(() => {
+    if (!consumePageIntent('ai_new')) return
+    void newChat()
+    // 只在首次挂载时消费一次意图
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
   const runningHint = useMemo(() => {
     if (!running) return ''
     if (activeRunning) return '正在生成，可点右侧停止'
@@ -301,6 +324,7 @@ export function AssistantPage({ onOpenSettings }: { onOpenSettings: () => void }
         conversations={state.conversations}
         activeId={activeId}
         runningId={state.runConversationId}
+        newKey={shortcutLabel(settings?.shortcuts, 'ai_new')}
         onOpen={(id) => void assistantStore.openConversation(id)}
         onNew={() => void newChat()}
         onRemove={(id) => void remove(id)}
@@ -327,10 +351,6 @@ export function AssistantPage({ onOpenSettings }: { onOpenSettings: () => void }
                 去设置
               </Button>
             ) : null}
-            <Button onClick={() => void newChat()}>
-              <Plus size={13} strokeWidth={1.7} />
-              新对话
-            </Button>
           </div>
         </header>
 

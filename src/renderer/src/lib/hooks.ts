@@ -27,6 +27,28 @@ function consumeSearchFocus(): boolean {
 }
 
 /**
+ * 跨页面的动作意图：快捷键在「没有对应界面」的页面上触发时，
+ * 由 App 先切页并留一条意图，目标页挂载后消费掉（例如在概览页按 Ctrl+N）。
+ */
+export type PageIntent = 'new_item' | 'batch_select' | 'ai_new'
+
+let pendingIntent: PageIntent | null = null
+
+export function requestPageIntent(intent: PageIntent): void {
+  pendingIntent = intent
+}
+
+export function consumePageIntent(intent: PageIntent): boolean {
+  if (pendingIntent !== intent) return false
+  pendingIntent = null
+  return true
+}
+
+export function clearPageIntent(): void {
+  pendingIntent = null
+}
+
+/**
  * 搜索框落焦。键位来自用户配置（默认 Ctrl+F），
  * 这里只订阅动作，不再硬编码按键。
  */
